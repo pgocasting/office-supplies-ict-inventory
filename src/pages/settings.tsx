@@ -215,8 +215,8 @@ function ProfileCard() {
         <FormField label="Full name" htmlFor="p-name" required error={errors.name?.message}>
           <Input {...register('name')} {...fieldA11y('p-name', errors.name)} autoComplete="name" />
         </FormField>
-        <FormField label="Email" htmlFor="p-email" required error={errors.email?.message}>
-          <Input type="email" {...register('email')} {...fieldA11y('p-email', errors.email)} autoComplete="email" />
+        <FormField label="Email" htmlFor="p-email" required error={errors.email?.message} hint="Your sign-in email">
+          <Input type="email" {...register('email')} {...fieldA11y('p-email', errors.email)} autoComplete="email" readOnly />
         </FormField>
       </div>
     </SettingsCard>
@@ -459,9 +459,9 @@ function DataCard() {
     <div className="grid gap-6">
       <Alert>
         <Database />
-        <AlertTitle>Saved in this browser</AlertTitle>
+        <AlertTitle>Saved in Firebase</AlertTitle>
         <AlertDescription>
-          Until the system is connected to Firebase, records are kept in this browser only. They are not shared with other computers or users.
+          Records are stored in Cloud Firestore and shared by every user who signs in. Sign-in accounts are managed by Firebase Authentication.
         </AlertDescription>
       </Alert>
       <SettingsCard title="Backup" description="Download every record (items, master data, transactions, users and settings; no passwords) as a JSON file.">
@@ -482,7 +482,7 @@ function DataCard() {
         open={confirm}
         onOpenChange={setConfirm}
         title="Clear all inventory data?"
-        description="Every item, employee, category, supplier and transaction in this browser is deleted. This cannot be undone. Export a backup first if you may need them."
+        description="Every item, employee, category, supplier and transaction is deleted from Firestore for all users. This cannot be undone. Export a backup first if you may need them."
         confirmLabel="Clear data"
         pending={clear.isPending}
         onConfirm={() => clear.mutate()}

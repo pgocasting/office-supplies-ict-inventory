@@ -152,11 +152,6 @@ export interface AppNotification {
   read: boolean
 }
 
-export interface Session {
-  userId: string
-  signedInAt: ISODateTime
-}
-
 // ----- Inputs (what forms send to services) -----
 
 export type CategoryInput = Omit<Category, 'id' | 'createdAt'>

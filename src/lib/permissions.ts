@@ -12,7 +12,7 @@ export type Permission =
 
 /**
  * What each role may do. The UI hides actions a role can't perform;
- * once Firebase is connected, its security rules must enforce the same table.
+ * firestore.rules enforces the same table on the server.
  */
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   Administrator: [

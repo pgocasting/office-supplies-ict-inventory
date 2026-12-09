@@ -26,7 +26,6 @@ export function AuthLayout() {
           <Outlet />
         </Suspense>
       </main>
-      <p className="mt-6 text-xs text-muted-foreground">Not yet connected to Firebase · data is saved in this browser only</p>
     </div>
   )
 }

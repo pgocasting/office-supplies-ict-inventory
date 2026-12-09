@@ -35,11 +35,9 @@ import { columnHelper, type Columns } from '@/lib/table'
 import { formatDateTime, initials, matches } from '@/lib/util'
 import {
   newUserSchema,
-  setPasswordSchema,
   takenBy,
   userSchema,
   type NewUserValues,
-  type SetPasswordValues,
 } from '@/lib/validations'
 import type { AppUser } from '@/types'
 
@@ -57,6 +55,10 @@ export default function UsersPage() {
   const remove = useAppMutation((u: AppUser) => services.users.remove(u.id), {
     success: (_d, u) => `${u.name}'s account deleted`,
     onSuccess: () => setDeleting(null),
+  })
+  const reset = useAppMutation((u: AppUser) => services.users.sendPasswordReset(u.id), {
+    success: (email) => `Password reset link sent to ${email}`,
+    onSuccess: () => setResetting(null),
   })
   const toggle = useAppMutation(
     (u: AppUser) => services.users.update(u.id, { status: u.status === 'Active' ? 'Inactive' : 'Active' }),
@@ -189,7 +191,7 @@ export default function UsersPage() {
       <Card>
         <CardHeader>
           <CardTitle>Roles &amp; permissions</CardTitle>
-          <CardDescription>The screens hide actions a role can’t perform. Once Firebase is connected, its security rules must enforce the same table.</CardDescription>
+          <CardDescription>The screens hide actions a role can’t perform. The Firestore security rules (firestore.rules) enforce the same table.</CardDescription>
         </CardHeader>
         <CardContent className="px-0">
           <Table>
@@ -245,15 +247,16 @@ export default function UsersPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!resetting} onOpenChange={(o) => !o && setResetting(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Reset {resetting?.name ?? 'user'}'s password</DialogTitle>
-            <DialogDescription>Their current password stops working. Give them the new one.</DialogDescription>
-          </DialogHeader>
-          {resetting && <ResetPasswordForm key={resetting.id} user={resetting} onDone={() => setResetting(null)} />}
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!resetting}
+        onOpenChange={(o) => !o && setResetting(null)}
+        title={`Reset ${resetting?.name ?? 'user'}'s password?`}
+        description={`Firebase emails a link to ${resetting?.email ?? 'their address'}. They open it to choose a new password.`}
+        confirmLabel="Send reset link"
+        destructive={false}
+        pending={reset.isPending}
+        onConfirm={() => resetting && reset.mutate(resetting)}
+      />
       <ConfirmDialog
         open={!!toggling}
         onOpenChange={(o) => !o && setToggling(null)}
@@ -268,7 +271,7 @@ export default function UsersPage() {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete ${deleting?.name ?? 'user'}'s account?`}
-        description="They will no longer be able to sign in. Transactions they encoded keep their name."
+        description="They lose access to the inventory right away. Transactions they encoded keep their name. To remove their sign-in completely, also delete them in Firebase console → Authentication."
         pending={remove.isPending}
         onConfirm={() => deleting && remove.mutate(deleting)}
       />
@@ -314,8 +317,8 @@ function UserForm({ user, isSelf, onDone }: { user?: AppUser; isSelf: boolean; o
         <FormField label="Full name" htmlFor="u-name" required wide error={errors.name?.message}>
           <Input {...register('name')} {...fieldA11y('u-name', errors.name)} autoComplete="off" />
         </FormField>
-        <FormField label="Email" htmlFor="u-email" required error={errors.email?.message}>
-          <Input type="email" {...register('email')} {...fieldA11y('u-email', errors.email)} autoComplete="off" />
+        <FormField label="Email" htmlFor="u-email" required error={errors.email?.message} hint={user ? 'The sign-in email cannot be changed' : undefined}>
+          <Input type="email" {...register('email')} {...fieldA11y('u-email', errors.email)} autoComplete="off" readOnly={!!user} />
         </FormField>
         <FormField label="Username" htmlFor="u-username" required error={errors.username?.message}>
           <Input {...register('username')} {...fieldA11y('u-username', errors.username)} className="font-mono" autoComplete="off" />
@@ -344,39 +347,6 @@ function UserForm({ user, isSelf, onDone }: { user?: AppUser; isSelf: boolean; o
         <Button type="submit" disabled={save.isPending}>
           {save.isPending && <Spinner />}
           {user ? 'Save changes' : 'Create account'}
-        </Button>
-      </DialogFooter>
-    </form>
-  )
-}
-
-function ResetPasswordForm({ user, onDone }: { user: AppUser; onDone: () => void }) {
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<SetPasswordValues>({ resolver: zodResolver(setPasswordSchema), defaultValues: { password: '', confirm: '' } })
-  const save = useAppMutation((v: SetPasswordValues) => services.users.resetPassword(user.id, v.password), {
-    success: `Password reset for ${user.name}`,
-    onSuccess: onDone,
-  })
-  return (
-    <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-5">
-      <div className="grid gap-4">
-        <FormField label="New password" htmlFor="rp-password" required error={errors.password?.message} hint="At least 8 characters, with a letter and a number">
-          <Input type="password" {...register('password')} {...fieldA11y('rp-password', errors.password)} autoComplete="new-password" />
-        </FormField>
-        <FormField label="Confirm password" htmlFor="rp-confirm" required error={errors.confirm?.message}>
-          <Input type="password" {...register('confirm')} {...fieldA11y('rp-confirm', errors.confirm)} autoComplete="new-password" />
-        </FormField>
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={save.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending && <Spinner />}
-          Set password
         </Button>
       </DialogFooter>
     </form>

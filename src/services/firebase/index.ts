@@ -4,8 +4,8 @@ import { equipment, supplies } from './inventory'
 import { categories, employees, suppliers } from './master-data'
 import { transactions } from './transactions'
 
-/** Temporary browser (localStorage) implementation of every service, until Firebase is connected. */
-export const localServices: InventoryServices = {
+/** Firebase (Authentication + Cloud Firestore) implementation of every service. */
+export const firebaseServices: InventoryServices = {
   categories,
   suppliers,
   employees,

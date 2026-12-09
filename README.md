@@ -1,27 +1,31 @@
 # Office Supplies & ICT Equipment Inventory System
 
-The app starts empty: there is no sample or demo data. It is **not yet connected to Firebase**. Until it is, every record is saved in this browser only (localStorage key `inv.db`), so clearing site data or switching browsers starts over.
+Runs on **Firebase**: Firebase Authentication for sign-in and Cloud Firestore for all records. The app starts empty (no sample or demo data).
 
 ## Run
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in your Firebase web app config
 npm run dev      # development server
 npm run build    # type-check + production build in dist/
 npm run lint
 ```
 
+### Firebase setup (once per project)
+
+1. **Authentication → Sign-in method**: enable **Email/Password**.
+2. **Firestore Database**: create the database.
+3. Deploy the security rules: `firebase deploy --only firestore:rules` (needs the Firebase CLI and `firebase login`; the project id is in `.firebaserc`).
+4. **Authentication → Users → Add user**: create the first person's email and password.
+
 ### First run
 
-The login page is sign-in only; nobody can register. When no account exists, the app creates one built-in Administrator:
+The login page is sign-in only; nobody can register. The **first account that signs in** on a new project becomes the Administrator (allowed exactly once, recorded in `meta/setup`). After that, only an Administrator can create accounts, in **User Management**, by setting an initial password. Users sign in with their email or username.
 
-| Username | Password |
-|---|---|
-| `admin` (or `admin@inventory.local`) | `admin1234` |
-
-Sign in with it, then **change the password right away** in Settings → Profile (the app reminds you). Only an Administrator can create accounts, in **User Management**, where they set each user's initial password and can reset it later. The built-in account is defined in `src/data/defaults.ts` (`DEFAULT_ADMIN`).
-
-> Until Firebase Auth is connected, passwords are kept in this browser's localStorage in plain text. Do not use real passwords while testing. With Firebase, create the first Administrator in the Firebase console instead.
+- **Reset password** emails the user a Firebase link to choose a new password.
+- **Delete** removes the person's access right away. To remove the sign-in itself, also delete them in Firebase console → Authentication.
+- Sign-in emails cannot be changed in the app.
 
 | Role | Can do |
 |---|---|
@@ -32,7 +36,7 @@ Sign in with it, then **change the password right away** in Settings → Profile
 
 Before adding items, create at least one **Category** (Supply or Equipment). Add **Suppliers** before recording Stock In, and **Employees** before issuing.
 
-Permissions per role are defined in `src/lib/permissions.ts`.
+Permissions per role are defined in `src/lib/permissions.ts` (what the screens show) and enforced on the server by `firestore.rules`.
 
 ## Screens
 
@@ -62,19 +66,20 @@ src/
   layouts/         app shell (auth guard, sidebar, header) and auth layout
   pages/           one file per route
   routes/          route table and sidebar navigation
-  data/            empty database shape and default settings (no seed data)
+  data/            default settings (no seed data)
   types/           domain types
-  services/        service interfaces + local (browser storage) implementation
+  services/        service interfaces + Firebase implementation (services/firebase)
   hooks/           React Query hooks (use-data.ts), auth, persistent state
-  lib/             formatting, constants, zod schemas, permissions, reference numbers
+  lib/             Firebase init (firebase.ts), formatting, constants, zod schemas, permissions, reference numbers
 ```
 
 - Pages never read or write data directly. They call hooks in `src/hooks/use-data.ts` (TanStack Query), and those hooks call `services` from `src/services/index.ts`.
-- `src/services/types.ts` defines the service interfaces. `src/services/local/` implements them against localStorage and enforces these business rules:
+- `src/services/types.ts` defines the service interfaces. `src/services/firebase/` implements them with Firestore and enforces these business rules:
   - item codes must be unique;
   - stock out cannot exceed the quantity on hand;
   - records still in use cannot be deleted;
-  - editing a quantity logs an adjustment.
-- **Firebase swap point:** write a Firebase implementation of the same `InventoryServices` interface, then change the single export in `src/services/index.ts` (`services = localServices`). Pages, hooks and forms stay the same. Role checks are UI-only for now, so the backend must enforce the same permission table.
+  - editing a quantity logs an adjustment;
+  - stock in/out and equipment issue/return run in Firestore transactions, so quantities stay correct when several people work at once.
+- **Firestore collections:** `users`, `usernames` (username → email for sign-in), `categories`, `suppliers`, `employees`, `supplies`, `equipment`, `transactions`, and `meta` (`settings`, `notifications`, `setup`).
 
 Stack: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, lucide-react, TanStack Table v9, TanStack Query, Recharts, React Hook Form + Zod, Sonner, React Router (hash URLs), next-themes.

@@ -1,0 +1,121 @@
+rules_version = '2';
+
+// Security rules for the Office Supplies & ICT Equipment Inventory.
+// They mirror the role table in src/lib/permissions.ts:
+//   Administrator       everything, including users and settings
+//   Property Custodian  inventory, transactions, master data, including deletes
+//   Encoder             add/edit inventory and master data, record transactions; no deletes
+//   Viewer              read only
+// Deploy with:  firebase deploy --only firestore:rules
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function userDoc(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+    function profile() {
+      return get(userDoc(request.auth.uid)).data;
+    }
+    function active() {
+      return signedIn() && exists(userDoc(request.auth.uid)) && profile().status == 'Active';
+    }
+    function hasRole(roles) {
+      return active() && profile().role in roles;
+    }
+    function isAdmin() {
+      return hasRole(['Administrator']);
+    }
+    function canWrite() {
+      return hasRole(['Administrator', 'Property Custodian', 'Encoder']);
+    }
+    function canDelete() {
+      return hasRole(['Administrator', 'Property Custodian']);
+    }
+
+    // First sign-in on a new project: the first account becomes Administrator,
+    // in one batch that also creates meta/setup. After that it can never happen again.
+    function bootstrapping() {
+      return signedIn()
+        && !exists(/databases/$(database)/documents/meta/setup)
+        && existsAfter(/databases/$(database)/documents/meta/setup)
+        && getAfter(userDoc(request.auth.uid)).data.role == 'Administrator';
+    }
+
+    // ----- Accounts -----
+
+    match /users/{uid} {
+      // own profile is readable before it is active (to check status on sign-in)
+      allow read: if active() || (signedIn() && request.auth.uid == uid);
+      allow create: if isAdmin() || (request.auth.uid == uid && bootstrapping());
+      // people may update their own name and last sign-in, nothing else
+      allow update: if isAdmin()
+        || (active() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'lastLogin']));
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // username -> email, so the sign-in page can accept a username
+    match /usernames/{name} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin() || bootstrapping();
+      allow update, delete: if isAdmin();
+    }
+
+    // ----- Inventory -----
+
+    match /categories/{id} {
+      allow read: if active();
+      allow create, update: if canWrite();
+      allow delete: if canDelete();
+    }
+    match /suppliers/{id} {
+      allow read: if active();
+      allow create, update: if canWrite();
+      allow delete: if canDelete();
+    }
+    match /employees/{id} {
+      allow read: if active();
+      allow create, update: if canWrite();
+      allow delete: if canDelete();
+    }
+    match /supplies/{id} {
+      allow read: if active();
+      allow create, update: if canWrite() && request.resource.data.quantity is int && request.resource.data.quantity >= 0;
+      allow delete: if canDelete();
+    }
+    match /equipment/{id} {
+      allow read: if active();
+      allow create, update: if canWrite();
+      allow delete: if canDelete();
+    }
+    // the stock ledger: records are added, never edited; only Clear inventory data deletes them
+    match /transactions/{id} {
+      allow read: if active();
+      allow create: if canWrite() && request.resource.data.createdBy == profile().name;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ----- Settings and app state -----
+
+    match /meta/settings {
+      allow read: if active();
+      allow write: if isAdmin();
+    }
+    match /meta/notifications {
+      allow read, write: if active();
+    }
+    match /meta/setup {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.adminUid == request.auth.uid
+        && getAfter(userDoc(request.auth.uid)).data.role == 'Administrator';
+      allow update, delete: if false;
+    }
+  }
+}

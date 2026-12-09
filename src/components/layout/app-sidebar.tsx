@@ -1,9 +1,8 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { Boxes, HardDrive } from 'lucide-react'
+import { Boxes } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -104,12 +103,6 @@ export function AppSidebar() {
         })}
       </SidebarContent>
 
-      <SidebarFooter className="group-data-[collapsible=icon]:hidden">
-        <div className="flex items-start gap-2 rounded-lg px-2 py-2 text-xs leading-relaxed text-muted-foreground">
-          <HardDrive className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span>Not yet connected to Firebase. Data is saved in this browser only.</span>
-        </div>
-      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )

@@ -12,7 +12,6 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { FormField } from '@/components/common/form-field'
 import { useAuth } from '@/hooks/use-auth'
-import { DEFAULT_ADMIN } from '@/data'
 import { fieldA11y } from '@/lib/form'
 import { errorMessage } from '@/lib/util'
 import { loginSchema, type LoginValues } from '@/lib/validations'
@@ -59,8 +58,6 @@ export default function LoginPage() {
     try {
       const u = await signIn(v.email, v.password, v.remember)
       toast.success(`Welcome, ${u.name.split(' ')[0]}`)
-      if (u.username === DEFAULT_ADMIN.username && v.password === DEFAULT_ADMIN.password)
-        toast.warning('You are using the default password', { description: 'Change it now in Settings → Profile.', duration: 10000 })
       navigate(from === '/login' ? '/' : from, { replace: true })
     } catch (e) {
       setError(errorMessage(e))

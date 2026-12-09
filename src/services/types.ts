@@ -23,9 +23,7 @@ import type {
 /**
  * The contract between the UI and the data layer.
  *
- * The app currently runs on a temporary browser implementation (`services/local`).
- * To connect Firebase, write a Firebase implementation of these same interfaces
- * and switch the export in `services/index.ts`: pages and hooks only ever import `services`.
+ * Implemented with Firebase in `services/firebase`; pages and hooks only ever import `services`.
  */
 
 export interface CrudService<T, TInput> {
@@ -53,8 +51,8 @@ export interface UserService {
   create(input: UserInput & { password: string }): Promise<AppUser>
   update(id: string, input: Partial<UserInput>): Promise<AppUser>
   remove(id: string): Promise<void>
-  /** Replace a user's password (administrator action). */
-  resetPassword(id: string, password: string): Promise<void>
+  /** Email the user a link to set a new password. Resolves with the address it was sent to. */
+  sendPasswordReset(id: string): Promise<string>
 }
 
 export interface SettingsService {
@@ -98,7 +96,7 @@ export interface InventoryServices {
   maintenance: MaintenanceService
 }
 
-/** A request the data layer refused (validation, conflict, not found, network). */
+/** A request the data layer refused (validation, conflict, not found, permission, network). */
 export class ServiceError extends Error {
   readonly code: 'conflict' | 'not-found' | 'invalid' | 'forbidden' | 'unavailable'
 

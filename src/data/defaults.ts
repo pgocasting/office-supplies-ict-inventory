@@ -14,18 +14,6 @@ export function defaultSettings(): AppSettings {
   }
 }
 
-/**
- * The built-in Administrator, created only when no account exists. It signs in
- * first and adds every other user in User Management. Change its password
- * after the first sign-in (Settings → Profile).
- */
-export const DEFAULT_ADMIN = {
-  name: 'System Administrator',
-  email: 'admin@inventory.local',
-  username: 'admin',
-  password: 'admin1234',
-}
-
 /** Dashboard display options. */
 export const DASHBOARD = {
   chartMonths: 6,
