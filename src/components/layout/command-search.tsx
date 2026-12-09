@@ -102,7 +102,7 @@ export function CommandSearch() {
             {(employees.data ?? []).map((e) => (
               <CommandItem
                 key={e.id}
-                value={`employee ${e.employeeNo} ${e.name} ${e.office} ${e.position}`}
+                value={`employee ${e.employeeNo} ${e.name} ${e.office}`}
                 onSelect={() => go(`/employees?q=${encodeURIComponent(e.employeeNo)}`)}
               >
                 <User />

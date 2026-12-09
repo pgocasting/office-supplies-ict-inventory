@@ -176,14 +176,12 @@ function useAddEmployee() {
       const e = await services.employees.create({
         employeeNo: `EMP-${String(max + 1).padStart(4, '0')}`,
         name,
-        position: '',
         office: '',
-        email: '',
         phone: '',
         status: 'Active',
       })
       qc.setQueryData<Employee[]>(qk.employees, (old) => [...(old ?? []), e])
-      toast.success(`${name} added to Employees`, { description: 'You can add their position and office later in Employees.' })
+      toast.success(`${name} added to Employees`, { description: 'You can add their office later in Employees.' })
       return e.id
     } catch (err) {
       toast.error(errorMessage(err))
@@ -193,7 +191,7 @@ function useAddEmployee() {
 }
 
 const employeeHint = (e: Employee | undefined) =>
-  e ? [e.position, e.office].filter(Boolean).join(' · ') || 'Position and office not set yet (Employees)' : undefined
+  e ? e.office || 'Office not set yet (Employees)' : undefined
 
 // ---------- Supplies (RIS) ----------
 

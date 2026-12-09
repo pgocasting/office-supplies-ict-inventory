@@ -145,9 +145,7 @@ export const employeeSchema = (employeeNos: Set<string>) =>
   z.object({
     employeeNo: unique('Employee no.', employeeNos, 'This employee number is already in use'),
     name: required('Full name').max(100),
-    position: required('Position').max(100),
     office: required('Office'),
-    email: optionalEmail,
     phone,
     status,
   })

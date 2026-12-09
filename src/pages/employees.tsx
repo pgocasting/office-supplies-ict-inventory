@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Download, Eye, Mail, MoreHorizontal, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react'
+import { Download, Eye, MoreHorizontal, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -18,14 +18,15 @@ import { FilterSelect, SearchInput } from '@/components/common/filters'
 import { PageHeader } from '@/components/common/page-header'
 import { EmptyState } from '@/components/common/states'
 import { StatusBadge } from '@/components/common/status-badge'
+import { TxnTypeBadge } from '@/components/common/txn-type-badge'
 import { DataTable } from '@/components/data-table'
 import { EmployeeFormDialog } from '@/components/forms/master-data-dialogs'
 import { useAuth } from '@/hooks/use-auth'
-import { useAppMutation, useEmployees, useEquipment } from '@/hooks/use-data'
+import { useAppMutation, useEmployees, useEquipment, useTransactions } from '@/hooks/use-data'
 import { services } from '@/services'
 import { CONDITION_TONE } from '@/lib/constants'
 import { columnHelper, type Columns } from '@/lib/table'
-import { downloadCsv, initials, matches, peso, today } from '@/lib/util'
+import { downloadCsv, formatDate, initials, matches, num, peso, today } from '@/lib/util'
 import type { Employee, Equipment } from '@/types'
 
 export default function EmployeesPage() {
@@ -33,6 +34,7 @@ export default function EmployeesPage() {
   const { can } = useAuth()
   const employees = useEmployees()
   const equipment = useEquipment()
+  const txns = useTransactions()
 
   const q = params.get('q') ?? ''
   const office = params.get('office') ?? ''
@@ -70,7 +72,7 @@ export default function EmployeesPage() {
     () =>
       all.filter(
         (e) =>
-          matches(q, e.employeeNo, e.name, e.position, e.office, e.email) &&
+          matches(q, e.employeeNo, e.name, e.office) &&
           (!office || e.office === office) &&
           (!status || e.status === status),
       ),
@@ -95,15 +97,11 @@ export default function EmployeesPage() {
             <Avatar className="size-8">
               <AvatarFallback className="bg-muted text-xs font-medium">{initials(row.original.name)}</AvatarFallback>
             </Avatar>
-            <div>
-              <div className="font-medium">{row.original.name}</div>
-              <div className="text-xs text-muted-foreground">{row.original.position}</div>
-            </div>
+            <div className="font-medium">{row.original.name}</div>
           </div>
         ),
       }),
       col.accessor('office', { header: 'Office / Department', sortFn: 'text', meta: { label: 'Office', className: 'whitespace-nowrap' } }),
-      col.accessor('email', { header: 'Email', sortFn: 'text', meta: { className: 'text-muted-foreground' }, cell: ({ getValue }) => getValue() || '—' }),
       col.accessor('phone', { header: 'Phone', enableSorting: false, meta: { className: 'whitespace-nowrap text-muted-foreground' }, cell: ({ getValue }) => getValue() || '—' }),
       col.accessor((e) => held.get(e.id)?.length ?? 0, {
         id: 'equipment',
@@ -159,9 +157,7 @@ export default function EmployeesPage() {
       rows.map((e) => ({
         'Employee No.': e.employeeNo,
         Name: e.name,
-        Position: e.position,
         Office: e.office,
-        Email: e.email,
         Phone: e.phone,
         'Equipment Held': held.get(e.id)?.length ?? 0,
         Status: e.status,
@@ -172,6 +168,12 @@ export default function EmployeesPage() {
 
   const filtered = q || office || status
   const viewingHeld = viewing ? (held.get(viewing.id) ?? []) : []
+  // everything issued to (or returned by) this person, newest first
+  const viewingHistory = viewing
+    ? (txns.data ?? [])
+        .filter((t) => t.employeeId === viewing.id)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+    : []
 
   return (
     <div className="flex flex-col gap-6">
@@ -206,7 +208,7 @@ export default function EmployeesPage() {
           onRowClick={setViewing}
           toolbar={
             <>
-              <SearchInput value={q} onChange={(v) => setParam('q', v)} placeholder="Search name, no., position…" />
+              <SearchInput value={q} onChange={(v) => setParam('q', v)} placeholder="Search name, no., office…" />
               <FilterSelect label="Office" allLabel="All offices" value={office} onChange={(v) => setParam('office', v)} options={offices} className="sm:w-56" />
               <FilterSelect label="Status" allLabel="All statuses" value={status} onChange={(v) => setParam('status', v)} options={['Active', 'Inactive']} className="sm:w-36" />
               {filtered && (
@@ -234,17 +236,12 @@ export default function EmployeesPage() {
                   <div>
                     <SheetTitle>{viewing.name}</SheetTitle>
                     <SheetDescription>
-                      {viewing.position} · {viewing.office}
+                      {viewing.office || 'No office set'}
                     </SheetDescription>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-sm text-muted-foreground">
                   <span className="font-mono text-xs">{viewing.employeeNo}</span>
-                  {viewing.email && (
-                    <span className="flex items-center gap-1">
-                      <Mail className="size-3.5" /> {viewing.email}
-                    </span>
-                  )}
                   {viewing.phone && (
                     <span className="flex items-center gap-1">
                       <Phone className="size-3.5" /> {viewing.phone}
@@ -272,6 +269,37 @@ export default function EmployeesPage() {
                           <p className="font-mono text-xs text-muted-foreground">{e.assetNo}</p>
                         </div>
                         <StatusBadge tone={CONDITION_TONE[e.condition]}>{e.condition}</StatusBadge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="border-t p-4">
+                <div className="mb-3 flex items-baseline justify-between">
+                  <h3 className="text-sm font-semibold">History</h3>
+                  <span className="text-sm text-muted-foreground">
+                    {viewingHistory.length} {viewingHistory.length === 1 ? 'record' : 'records'}
+                  </span>
+                </div>
+                {txns.isLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading…</p>
+                ) : viewingHistory.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nothing issued to this person yet.</p>
+                ) : (
+                  <ul className="divide-y rounded-lg border">
+                    {viewingHistory.map((t) => (
+                      <li key={t.id} className="flex items-start gap-3 px-3 py-2.5 text-sm">
+                        <div className="w-20 shrink-0 text-xs text-muted-foreground tabular-nums">{formatDate(t.date)}</div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">{t.itemName}</p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                            <TxnTypeBadge type={t.type} />
+                            <span className="font-mono">{t.refNo}</span>
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-medium tabular-nums">
+                          {num.format(t.quantity)} {t.unit}
+                        </span>
                       </li>
                     ))}
                   </ul>

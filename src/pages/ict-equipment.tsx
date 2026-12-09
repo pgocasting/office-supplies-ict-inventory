@@ -406,7 +406,7 @@ function EquipmentViewDialog({
               <p className="text-xs text-muted-foreground">Accountable employee</p>
               {holder ? (
                 <p className="font-medium">
-                  {holder.name} <span className="font-normal text-muted-foreground">· {holder.position}, {holder.office}</span>
+                  {holder.name} <span className="font-normal text-muted-foreground">· {holder.office}</span>
                 </p>
               ) : (
                 <p className="text-muted-foreground">Not issued</p>

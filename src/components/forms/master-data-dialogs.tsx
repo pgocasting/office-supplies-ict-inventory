@@ -96,7 +96,7 @@ function EmployeeForm({ employee, onDone }: { employee?: Employee; onDone: () =>
     formState: { errors },
   } = useForm<EmployeeValues>({
     resolver: zodResolver(schema),
-    defaultValues: employee ?? { employeeNo: '', name: '', position: '', office: '', email: '', phone: '', status: 'Active' },
+    defaultValues: employee ? { employeeNo: employee.employeeNo, name: employee.name, office: employee.office, phone: employee.phone, status: employee.status } : { employeeNo: '', name: '', office: '', phone: '', status: 'Active' },
   })
   const save = useAppMutation(
     (v: EmployeeValues) => (employee ? services.employees.update(employee.id, v) : services.employees.create(v)),
@@ -111,9 +111,6 @@ function EmployeeForm({ employee, onDone }: { employee?: Employee; onDone: () =>
         <FormField label="Full name" htmlFor="emp-name" required error={errors.name?.message}>
           <Input {...register('name')} {...fieldA11y('emp-name', errors.name)} autoComplete="off" />
         </FormField>
-        <FormField label="Position" htmlFor="position" required error={errors.position?.message}>
-          <Input {...register('position')} {...fieldA11y('position', errors.position)} />
-        </FormField>
         <FormField label="Office / department" htmlFor="office" required error={errors.office?.message}>
           {/* free text, suggesting offices already in use */}
           <Input {...register('office')} {...fieldA11y('office', errors.office)} list="office-options" placeholder="e.g. General Services Office" autoComplete="off" />
@@ -122,9 +119,6 @@ function EmployeeForm({ employee, onDone }: { employee?: Employee; onDone: () =>
               <option key={o} value={o} />
             ))}
           </datalist>
-        </FormField>
-        <FormField label="Email" htmlFor="emp-email" error={errors.email?.message}>
-          <Input type="email" {...register('email')} {...fieldA11y('emp-email', errors.email)} autoComplete="off" />
         </FormField>
         <FormField label="Phone" htmlFor="emp-phone" error={errors.phone?.message}>
           <Input type="tel" {...register('phone')} {...fieldA11y('emp-phone', errors.phone)} placeholder="0917 000 0000" />

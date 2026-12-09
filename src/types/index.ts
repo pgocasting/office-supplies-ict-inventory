@@ -35,9 +35,11 @@ export interface Employee {
   id: string
   employeeNo: string
   name: string
-  position: string
+  /** No longer collected; older records may have it. */
+  position?: string
   office: string
-  email: string
+  /** No longer collected; older records may have it. */
+  email?: string
   phone: string
   status: RecordStatus
   createdAt: ISODateTime
