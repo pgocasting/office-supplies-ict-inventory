@@ -12,8 +12,6 @@ import type {
   ReturnEquipmentInput,
   StockInInput,
   StockOutInput,
-  Supplier,
-  SupplierInput,
   Supply,
   SupplyInput,
   Transaction,
@@ -75,16 +73,8 @@ export interface AuthService {
   changePassword(current: string, next: string): Promise<void>
 }
 
-export interface MaintenanceService {
-  /** Delete every inventory record (items, master data, transactions). Accounts and settings stay. */
-  clearInventory(): Promise<void>
-  /** JSON snapshot of all records (for backup/download). */
-  exportData(): Promise<string>
-}
-
 export interface InventoryServices {
   categories: CrudService<Category, CategoryInput>
-  suppliers: CrudService<Supplier, SupplierInput>
   employees: CrudService<Employee, EmployeeInput>
   supplies: CrudService<Supply, SupplyInput>
   equipment: CrudService<Equipment, EquipmentInput>
@@ -93,7 +83,6 @@ export interface InventoryServices {
   settings: SettingsService
   notifications: NotificationService
   auth: AuthService
-  maintenance: MaintenanceService
 }
 
 /** A request the data layer refused (validation, conflict, not found, permission, network). */

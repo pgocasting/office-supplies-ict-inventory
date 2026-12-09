@@ -41,7 +41,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   'inventory.write': 'Add & edit items',
   'inventory.delete': 'Delete items',
   'transactions.write': 'Record stock in / out',
-  'masterdata.write': 'Edit employees, categories, suppliers',
+  'masterdata.write': 'Edit employees and categories',
   'masterdata.delete': 'Delete master data',
   'reports.view': 'View & print reports',
   'users.manage': 'Manage users',

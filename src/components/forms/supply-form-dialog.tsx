@@ -50,7 +50,7 @@ function nextCode(list: Supply[]) {
 
 function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void }) {
   const supplies = useSupplies()
-  const { categories, suppliers } = useLookups()
+  const { categories } = useLookups()
   const schema = useMemo(() => supplySchema(takenBy(supplies.data, supply?.id, (s) => s.code)), [supplies.data, supply?.id])
 
   const {
@@ -63,7 +63,7 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
   } = useForm<SupplyValues>({
     resolver: zodResolver(schema),
     defaultValues: supply
-      ? { ...supply, supplierId: supply.supplierId ?? '' }
+      ? supply
       : {
           code: nextCode(supplies.data ?? []),
           name: '',
@@ -73,14 +73,13 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
           quantity: 0,
           // status follows the quantity only; kept at 0 for older records
           reorderLevel: 0,
-          supplierId: '',
           location: '',
         },
   })
 
   const save = useAppMutation(
     (v: SupplyValues) => {
-      const input = { ...v, supplierId: v.supplierId || null }
+      const input = v
       return supply ? services.supplies.update(supply.id, input) : services.supplies.create(input)
     },
     {
@@ -194,16 +193,6 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
           }
         >
           <Input type="number" min={0} step={1} inputMode="numeric" {...register('quantity', { valueAsNumber: true })} {...fieldA11y('quantity', errors.quantity)} />
-        </FormField>
-        <FormField label="Preferred supplier" htmlFor="supplierId">
-          <FormSelect
-            control={control}
-            name="supplierId"
-            id="supplierId"
-            noneLabel="None"
-            placeholder="None"
-            options={suppliers.filter((s) => s.status === 'Active' || s.id === supply?.supplierId).map((s) => ({ value: s.id, label: s.name }))}
-          />
         </FormField>
         <FormField label="Storage location" htmlFor="location" error={errors.location?.message}>
           <Input {...register('location')} {...fieldA11y('location', errors.location)} placeholder="e.g. Bodega A · Rack 1" />

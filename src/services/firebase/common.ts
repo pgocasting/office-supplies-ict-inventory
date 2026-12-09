@@ -20,7 +20,6 @@ export const C = {
   users: 'users',
   usernames: 'usernames',
   categories: 'categories',
-  suppliers: 'suppliers',
   employees: 'employees',
   supplies: 'supplies',
   equipment: 'equipment',

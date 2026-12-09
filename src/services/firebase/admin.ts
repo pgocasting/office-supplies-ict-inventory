@@ -14,19 +14,18 @@ import {
   updatePassword,
   type User,
 } from 'firebase/auth'
-import { arrayUnion, getDoc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import { arrayUnion, getDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import { auth as fbAuth, db, firebaseConfig } from '@/lib/firebase'
 import { defaultSettings } from '@/data'
 import type { AppNotification, AppSettings, AppUser, Equipment, Supply, Transaction } from '@/types'
 import {
   ServiceError,
   type AuthService,
-  type MaintenanceService,
   type NotificationService,
   type SettingsService,
   type UserService,
 } from '../types'
-import { C, call, col, fromDoc, getOr404, listAll, nowIso, ref, sameKey, setActorName, toData } from './common'
+import { C, call, fromDoc, getOr404, listAll, nowIso, ref, sameKey, setActorName, toData } from './common'
 
 /*
  * Accounts: Firebase Authentication holds the email and password; the
@@ -123,7 +122,7 @@ async function loadSettings(): Promise<AppSettings> {
   const d = defaultSettings()
   if (!snap.exists()) return d
   const s = snap.data() as Partial<AppSettings>
-  return { ...d, ...s, prefixes: { ...d.prefixes, ...s.prefixes }, signatories: { ...d.signatories, ...s.signatories }, notifications: { ...d.notifications, ...s.notifications } }
+  return { ...d, ...s, prefixes: { ...d.prefixes, ...s.prefixes }, notifications: { ...d.notifications, ...s.notifications } }
 }
 
 export const settings: SettingsService = {
@@ -295,30 +294,5 @@ export const auth: AuthService = {
         throw new ServiceError('invalid', 'Current password is incorrect.')
       }
       await updatePassword(user, next)
-    }),
-}
-
-const INVENTORY = [C.categories, C.suppliers, C.employees, C.supplies, C.equipment, C.transactions]
-
-export const maintenance: MaintenanceService = {
-  clearInventory: () =>
-    call(async () => {
-      for (const name of INVENTORY) {
-        const snap = await getDocs(col(name))
-        // a batch holds at most 500 writes
-        for (let i = 0; i < snap.docs.length; i += 400) {
-          const batch = writeBatch(db)
-          snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref))
-          await batch.commit()
-        }
-      }
-      await setDoc(READ(), { read: [] })
-    }),
-  exportData: () =>
-    call(async () => {
-      const out: Record<string, unknown> = { exportedAt: nowIso() }
-      for (const name of [...INVENTORY, C.users]) out[name] = await listAll(name)
-      out.settings = await loadSettings()
-      return JSON.stringify(out, null, 2)
     }),
 }

@@ -19,18 +19,6 @@ export interface Category {
   createdAt: ISODateTime
 }
 
-export interface Supplier {
-  id: string
-  name: string
-  contactPerson: string
-  phone: string
-  email: string
-  address: string
-  tin: string
-  status: RecordStatus
-  createdAt: ISODateTime
-}
-
 export interface Employee {
   id: string
   employeeNo: string
@@ -56,7 +44,6 @@ export interface Supply {
   unit: string
   quantity: number
   reorderLevel: number
-  supplierId: string | null
   location: string
   createdAt: ISODateTime
   updatedAt: ISODateTime
@@ -79,7 +66,6 @@ export interface Equipment {
   status: EquipmentStatus
   /** Accountable employee while the status is "Issued". */
   employeeId: string | null
-  supplierId: string | null
   location: string
   remarks: string
   createdAt: ISODateTime
@@ -105,7 +91,6 @@ export interface Transaction {
   itemName: string
   unit: string
   quantity: number
-  supplierId: string | null
   employeeId: string | null
   office: string
   remarks: string
@@ -124,25 +109,16 @@ export interface AppUser {
   createdAt: ISODateTime
 }
 
-export interface Signatories {
-  preparedBy: string
-  preparedByPosition: string
-  approvedBy: string
-  approvedByPosition: string
-}
-
 export interface AppSettings {
   agencyName: string
   officeName: string
   address: string
   fiscalYear: number
-  defaultReorderLevel: number
   prefixes: { stockIn: string; stockOut: string; issue: string }
-  signatories: Signatories
   notifications: { lowStock: boolean; repair: boolean }
 }
 
-export type NotificationKind = 'low-stock' | 'out-of-stock' | 'repair'
+export type NotificationKind = 'out-of-stock' | 'repair'
 
 export interface AppNotification {
   id: string
@@ -157,7 +133,6 @@ export interface AppNotification {
 // ----- Inputs (what forms send to services) -----
 
 export type CategoryInput = Omit<Category, 'id' | 'createdAt'>
-export type SupplierInput = Omit<Supplier, 'id' | 'createdAt'>
 export type EmployeeInput = Omit<Employee, 'id' | 'createdAt'>
 export type SupplyInput = Omit<Supply, 'id' | 'createdAt' | 'updatedAt'>
 export type EquipmentInput = Omit<Equipment, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'employeeId'> & {
@@ -172,7 +147,6 @@ export interface StockInLine {
 export interface StockInInput {
   date: ISODate
   refNo: string
-  supplierId: string
   remarks: string
   lines: StockInLine[]
 }

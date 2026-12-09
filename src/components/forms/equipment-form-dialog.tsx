@@ -53,7 +53,7 @@ function nextAssetNo(list: Equipment[]) {
 
 function EquipmentForm({ equipment, onDone }: { equipment?: Equipment; onDone: () => void }) {
   const all = useEquipment()
-  const { categories, suppliers, employee } = useLookups()
+  const { categories, employee } = useLookups()
   const schema = useMemo(
     () =>
       equipmentSchema({
@@ -72,7 +72,7 @@ function EquipmentForm({ equipment, onDone }: { equipment?: Equipment; onDone: (
   } = useForm<EquipmentValues>({
     resolver: zodResolver(schema),
     defaultValues: equipment
-      ? { ...equipment, supplierId: equipment.supplierId ?? '' }
+      ? equipment
       : {
           assetNo: nextAssetNo(all.data ?? []),
           name: '',
@@ -84,7 +84,6 @@ function EquipmentForm({ equipment, onDone }: { equipment?: Equipment; onDone: (
           cost: 0,
           condition: 'New',
           status: 'Available',
-          supplierId: '',
           location: 'ICT Stockroom',
           remarks: '',
         },
@@ -92,7 +91,7 @@ function EquipmentForm({ equipment, onDone }: { equipment?: Equipment; onDone: (
 
   const save = useAppMutation(
     (v: EquipmentValues) => {
-      const input = { ...v, supplierId: v.supplierId || null }
+      const input = v
       return equipment ? services.equipment.update(equipment.id, input) : services.equipment.create(input)
     },
     { success: (e) => (equipment ? `${e.assetNo} updated` : `${e.assetNo} added`), onSuccess: onDone },
@@ -160,16 +159,6 @@ function EquipmentForm({ equipment, onDone }: { equipment?: Equipment; onDone: (
                     { value: 'Disposed', label: 'Disposed' },
                   ]
             }
-          />
-        </FormField>
-        <FormField label="Supplier" htmlFor="supplierId">
-          <FormSelect
-            control={control}
-            name="supplierId"
-            id="supplierId"
-            noneLabel="None"
-            placeholder="None"
-            options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
           />
         </FormField>
         <FormField label="Location" htmlFor="location" error={errors.location?.message}>

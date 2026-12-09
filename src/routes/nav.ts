@@ -8,7 +8,6 @@ import {
   PackagePlus,
   Settings,
   Tags,
-  Truck,
   UserCog,
   Users,
   type LucideIcon,
@@ -56,9 +55,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Master Data',
     items: [
-      { title: 'Employees / End Users', path: '/employees', icon: Users, description: 'Accountable people and offices' },
+      { title: 'Employees / End Users', path: '/employees', icon: Users, description: 'Requesters and their history' },
       { title: 'Categories', path: '/categories', icon: Tags, description: 'Supply and equipment categories' },
-      { title: 'Suppliers', path: '/suppliers', icon: Truck, description: 'Vendors and contacts' },
     ],
   },
   {

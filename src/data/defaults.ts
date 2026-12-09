@@ -1,15 +1,13 @@
 import type { AppSettings } from '@/types'
 
-/** Settings for a new installation. Organization details and signatories start blank. */
+/** Settings for a new installation. Organization details start blank. */
 export function defaultSettings(): AppSettings {
   return {
     agencyName: '',
     officeName: '',
     address: '',
     fiscalYear: new Date().getFullYear(),
-    defaultReorderLevel: 5,
     prefixes: { stockIn: 'DR', stockOut: 'RIS', issue: 'PAR' },
-    signatories: { preparedBy: '', preparedByPosition: '', approvedBy: '', approvedByPosition: '' },
     notifications: { lowStock: true, repair: true },
   }
 }

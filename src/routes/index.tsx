@@ -17,7 +17,6 @@ const StockOut = lazy(() => import('@/pages/stock-out'))
 const Transactions = lazy(() => import('@/pages/transactions'))
 const Employees = lazy(() => import('@/pages/employees'))
 const Categories = lazy(() => import('@/pages/categories'))
-const Suppliers = lazy(() => import('@/pages/suppliers'))
 const Reports = lazy(() => import('@/pages/reports'))
 const Users = lazy(() => import('@/pages/users'))
 const Settings = lazy(() => import('@/pages/settings'))
@@ -57,7 +56,6 @@ export function AppRoutes() {
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/employees" element={<Employees />} />
         <Route path="/categories" element={<Categories />} />
-        <Route path="/suppliers" element={<Suppliers />} />
         <Route path="/reports" element={<Reports />} />
         <Route
           path="/users"

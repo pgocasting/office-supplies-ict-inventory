@@ -34,26 +34,24 @@ The login page is sign-in only; nobody can register. The **first account that si
 | Encoder | Add/edit inventory and master data, record transactions; no deletes |
 | Viewer | Read-only access and reports |
 
-Before adding items, create at least one **Category** (Supply or Equipment). Add **Suppliers** before recording Stock In, and **Employees** before issuing.
+Before adding items, create at least one **Category** (Supply or Equipment). A requester that is not on the Employees list yet can be typed straight into Stock Out and is added to Employees automatically.
 
 Permissions per role are defined in `src/lib/permissions.ts` (what the screens show) and enforced on the server by `firestore.rules`.
 
 ## Screens
 
-- **Dashboard**: 6 KPIs, charts for monthly issuance, stock movement and inventory distribution, recent transactions, low-stock alerts, an equipment condition summary, and quick actions.
+- **Dashboard**: 6 KPIs, charts for monthly issuance, stock movement and inventory distribution, recent transactions, out-of-stock items, an equipment condition summary, and quick actions.
 - **Office Supplies** and **ICT Equipment**: tables you can search, sort, filter and page through, with column visibility, add/edit/view dialogs, delete confirmation and CSV export. ICT equipment can be issued to employees and returned.
-- **Stock In** records receipts (supplier, PO/DR no.). **Stock Out / Issuance** records RIS for supplies and PAR/ICS for equipment. Each saved form creates a numbered transaction.
+  - Supplies: the unit and category are detected from the item name (for example "Bond paper short" → ream, Paper). You can still pick them by hand. The table shows how many units were **Issued**, and the status is simply **In Stock** or **Out of Stock** based on the quantity on hand.
+- **Stock In** records receipts (DR / invoice no., items and quantities). **Stock Out / Issuance** records RIS for supplies and PAR/ICS for equipment. Each saved form creates a numbered transaction.
 - **Transactions**: the full history, with type and date filters.
-- **Employees / End Users**, **Categories**, **Suppliers**: master data CRUD. Records still in use cannot be deleted.
+- **Employees / End Users**: name, office, phone and status. **History** lists what each person received, grouped by date.
+- **Categories**: master data CRUD. Records still in use cannot be deleted.
 - **Reports**: printable (Print / Save as PDF) and exportable as CSV:
-  - equipment inventory
-  - accountability per employee
-  - physical count
+  - ICT equipment inventory
   - supplies issued
-  - stock card
-  - reorder list
 - **User Management** (Administrator only).
-- **Settings**: profile, appearance, organization, inventory defaults, signatories, notifications, and data (JSON backup export and clearing inventory data).
+- **Settings**: profile, appearance and organization details.
 
 The layout has a collapsible sidebar (a drawer on mobile), breadcrumbs, global search (`Ctrl+K`), notifications, a light/dark/system theme toggle and an account menu.
 
@@ -80,6 +78,6 @@ src/
   - records still in use cannot be deleted;
   - editing a quantity logs an adjustment;
   - stock in/out and equipment issue/return run in Firestore transactions, so quantities stay correct when several people work at once.
-- **Firestore collections:** `users`, `usernames` (username → email for sign-in), `categories`, `suppliers`, `employees`, `supplies`, `equipment`, `transactions`, and `meta` (`settings`, `notifications`, `setup`).
+- **Firestore collections:** `users`, `usernames` (username → email for sign-in), `categories`, `employees`, `supplies`, `equipment`, `transactions`, and `meta` (`settings`, `notifications`, `setup`).
 
 Stack: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, lucide-react, TanStack Table v9, TanStack Query, Recharts, React Hook Form + Zod, Sonner, React Router (hash URLs), next-themes.

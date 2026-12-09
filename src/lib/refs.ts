@@ -12,9 +12,9 @@ export function nextRefNo(txns: Transaction[], prefix: string, date: string) {
 
 /** One entry per reference number (a delivery or requisition with several lines). */
 export function groupByRef(list: Transaction[]) {
-  const map = new Map<string, { refNo: string; date: string; supplierId: string | null; employeeId: string | null; office: string; lines: number; qty: number; createdAt: string }>()
+  const map = new Map<string, { refNo: string; date: string; employeeId: string | null; office: string; lines: number; qty: number; createdAt: string }>()
   for (const t of list) {
-    const g = map.get(t.refNo) ?? { refNo: t.refNo, date: t.date, supplierId: t.supplierId, employeeId: t.employeeId, office: t.office, lines: 0, qty: 0, createdAt: t.createdAt }
+    const g = map.get(t.refNo) ?? { refNo: t.refNo, date: t.date, employeeId: t.employeeId, office: t.office, lines: 0, qty: 0, createdAt: t.createdAt }
     g.lines++
     g.qty += t.quantity
     map.set(t.refNo, g)

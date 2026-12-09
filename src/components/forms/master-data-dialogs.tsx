@@ -8,19 +8,17 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/common/form-field'
 import { FormSelect } from './form-select'
-import { useAppMutation, useCategories, useEmployees, useSuppliers } from '@/hooks/use-data'
+import { useAppMutation, useCategories, useEmployees } from '@/hooks/use-data'
 import { services } from '@/services'
 import { fieldA11y } from '@/lib/form'
 import {
   categorySchema,
   employeeSchema,
-  supplierSchema,
   takenBy,
   type CategoryValues,
   type EmployeeValues,
-  type SupplierValues,
 } from '@/lib/validations'
-import type { Category, CategoryType, Employee, Supplier } from '@/types'
+import type { Category, CategoryType, Employee } from '@/types'
 
 function FormDialog({
   open,
@@ -195,70 +193,6 @@ function CategoryForm({ category, defaultType, onDone }: { category?: Category; 
         </FormField>
       </div>
       <Footer onCancel={onDone} pending={save.isPending} label={category ? 'Save changes' : 'Add category'} />
-    </form>
-  )
-}
-
-// ---------- Supplier ----------
-
-export function SupplierFormDialog({
-  open,
-  onOpenChange,
-  supplier,
-}: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-  supplier?: Supplier | null
-}) {
-  return (
-    <FormDialog open={open} onOpenChange={onOpenChange} title={supplier ? 'Edit supplier' : 'Add supplier'}>
-      <SupplierForm key={supplier?.id ?? 'new'} supplier={supplier ?? undefined} onDone={() => onOpenChange(false)} />
-    </FormDialog>
-  )
-}
-
-function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () => void }) {
-  const list = useSuppliers()
-  const schema = useMemo(() => supplierSchema(takenBy(list.data, supplier?.id, (s) => s.name)), [list.data, supplier?.id])
-  const {
-    register,
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<SupplierValues>({
-    resolver: zodResolver(schema),
-    defaultValues: supplier ?? { name: '', contactPerson: '', phone: '', email: '', address: '', tin: '', status: 'Active' },
-  })
-  const save = useAppMutation(
-    (v: SupplierValues) => (supplier ? services.suppliers.update(supplier.id, v) : services.suppliers.create(v)),
-    { success: (s) => (supplier ? `${s.name} updated` : `${s.name} added`), onSuccess: onDone },
-  )
-  return (
-    <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-5">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Supplier name" htmlFor="sup-name" required wide error={errors.name?.message}>
-          <Input {...register('name')} {...fieldA11y('sup-name', errors.name)} />
-        </FormField>
-        <FormField label="Contact person" htmlFor="sup-contact" error={errors.contactPerson?.message}>
-          <Input {...register('contactPerson')} {...fieldA11y('sup-contact', errors.contactPerson)} />
-        </FormField>
-        <FormField label="Phone" htmlFor="sup-phone" error={errors.phone?.message}>
-          <Input type="tel" {...register('phone')} {...fieldA11y('sup-phone', errors.phone)} />
-        </FormField>
-        <FormField label="Email" htmlFor="sup-email" error={errors.email?.message}>
-          <Input type="email" {...register('email')} {...fieldA11y('sup-email', errors.email)} />
-        </FormField>
-        <FormField label="TIN" htmlFor="sup-tin" error={errors.tin?.message} hint="000-000-000-000">
-          <Input {...register('tin')} {...fieldA11y('sup-tin', errors.tin)} className="font-mono" inputMode="numeric" />
-        </FormField>
-        <FormField label="Address" htmlFor="sup-address" wide error={errors.address?.message}>
-          <Input {...register('address')} {...fieldA11y('sup-address', errors.address)} />
-        </FormField>
-        <FormField label="Status" htmlFor="sup-status" required error={errors.status?.message}>
-          <FormSelect control={control} name="status" id="sup-status" options={STATUS_OPTIONS} />
-        </FormField>
-      </div>
-      <Footer onCancel={onDone} pending={save.isPending} label={supplier ? 'Save changes' : 'Add supplier'} />
     </form>
   )
 }

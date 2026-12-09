@@ -362,7 +362,7 @@ function EquipmentViewDialog({
   onEdit?: (e: Equipment) => void
 }) {
   const txns = useTransactions()
-  const { category, supplier, employee } = useLookups()
+  const { category, employee } = useLookups()
   const history = useMemo(
     () =>
       (txns.data ?? [])
@@ -379,7 +379,6 @@ function EquipmentViewDialog({
         ['Serial number', e.serialNo || '—'],
         ['Acquisition date', formatDate(e.acquisitionDate)],
         ['Acquisition cost', peso.format(e.cost)],
-        ['Supplier', e.supplierId ? (supplier.get(e.supplierId)?.name ?? '—') : '—'],
         ['Location', e.location || '—'],
       ]
     : []

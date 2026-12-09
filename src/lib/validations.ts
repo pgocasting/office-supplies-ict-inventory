@@ -28,7 +28,6 @@ const count = (min = 0) =>
     .max(1_000_000, 'Number looks too large')
 
 const pastDate = required('Date').refine((d) => d <= today(), 'Date cannot be in the future')
-const optionalEmail = z.union([z.literal(''), z.email('Enter a valid email address')])
 const phone = z
   .string()
   .trim()
@@ -47,7 +46,6 @@ export const supplySchema = (codes: Set<string>) =>
     unit: required('Unit'),
     quantity: count(),
     reorderLevel: count(),
-    supplierId: z.string(),
     location: z.string().trim().max(80),
   })
 export type SupplyValues = z.infer<ReturnType<typeof supplySchema>>
@@ -67,7 +65,6 @@ export const equipmentSchema = (taken: { assetNos: Set<string>; serialNos: Set<s
     cost: money,
     condition: z.enum(CONDITIONS as [Condition, ...Condition[]]),
     status: z.enum(['Available', 'Issued', 'Unserviceable', 'Disposed'] as [EquipmentStatus, ...EquipmentStatus[]]),
-    supplierId: z.string(),
     location: z.string().trim().max(80),
     remarks,
   })
@@ -79,7 +76,6 @@ export const stockInSchema = z
   .object({
     date: pastDate,
     refNo: required('Reference no.').max(40),
-    supplierId: required('Supplier'),
     remarks,
     lines: z
       .array(z.object({ supplyId: required('Item'), quantity: count(1) }))
@@ -163,20 +159,6 @@ export const categorySchema = (taken: { codes: Set<string>; names: Set<string> }
   })
 export type CategoryValues = z.infer<ReturnType<typeof categorySchema>>
 
-export const supplierSchema = (names: Set<string>) =>
-  z.object({
-    name: unique('Supplier name', names, 'A supplier with this name already exists').max(100),
-    contactPerson: z.string().trim().max(80),
-    phone,
-    email: optionalEmail,
-    address: z.string().trim().max(200),
-    tin: z
-      .string()
-      .trim()
-      .refine((v) => !v || /^\d{3}-\d{3}-\d{3}(-\d{3,5})?$/.test(v), 'Use the format 000-000-000-000'),
-    status,
-  })
-export type SupplierValues = z.infer<ReturnType<typeof supplierSchema>>
 
 // ---------- Users, auth, settings ----------
 
@@ -241,17 +223,3 @@ export const organizationSchema = z.object({
 })
 export type OrganizationValues = z.infer<typeof organizationSchema>
 
-const prefix = required('Prefix').regex(/^[A-Z]{2,6}$/, '2–6 capital letters')
-export const inventorySettingsSchema = z.object({
-  defaultReorderLevel: count(),
-  prefixes: z.object({ stockIn: prefix, stockOut: prefix, issue: prefix }),
-})
-export type InventorySettingsValues = z.infer<typeof inventorySettingsSchema>
-
-export const signatoriesSchema = z.object({
-  preparedBy: z.string().trim().max(80),
-  preparedByPosition: z.string().trim().max(80),
-  approvedBy: z.string().trim().max(80),
-  approvedByPosition: z.string().trim().max(80),
-})
-export type SignatoriesValues = z.infer<typeof signatoriesSchema>

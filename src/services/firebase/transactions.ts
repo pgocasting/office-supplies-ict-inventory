@@ -1,6 +1,6 @@
 import { runTransaction, type Transaction as FsTransaction } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import type { Employee, Equipment, Supplier, Supply, Transaction } from '@/types'
+import type { Employee, Equipment, Supply, Transaction } from '@/types'
 import { ServiceError, type TransactionService } from '../types'
 import { actorName, C, call, listAll, newRef, nextRef, notFound, nowIso, ref, toData } from './common'
 
@@ -28,7 +28,6 @@ export const transactions: TransactionService = {
   stockIn: (input) =>
     call(() =>
       runTransaction(db, async (tx) => {
-        const supplier = await read<Supplier>(tx, C.suppliers, input.supplierId, 'Supplier')
         const ids = [...new Set(input.lines.map((l) => l.supplyId))]
         const items = new Map<string, Supply>()
         for (const id of ids) items.set(id, await read<Supply>(tx, C.supplies, id, 'Supply item'))
@@ -46,7 +45,6 @@ export const transactions: TransactionService = {
             itemName: s.name,
             unit: s.unit,
             quantity: l.quantity,
-            supplierId: supplier.id,
             employeeId: null,
             office: '',
             remarks: input.remarks,
@@ -85,8 +83,7 @@ export const transactions: TransactionService = {
             itemName: s.name,
             unit: s.unit,
             quantity: l.quantity,
-            supplierId: null,
-            employeeId: emp.id,
+                        employeeId: emp.id,
             office: emp.office,
             remarks: input.remarks,
           })
@@ -122,8 +119,7 @@ export const transactions: TransactionService = {
             itemName: equipmentName(q),
             unit: 'unit',
             quantity: 1,
-            supplierId: null,
-            employeeId: emp.id,
+                        employeeId: emp.id,
             office: emp.office,
             remarks: input.remarks,
           })
@@ -151,8 +147,7 @@ export const transactions: TransactionService = {
           itemName: equipmentName(q),
           unit: 'unit',
           quantity: 1,
-          supplierId: null,
-          employeeId: q.employeeId,
+                    employeeId: q.employeeId,
           office,
           remarks: input.remarks,
         })

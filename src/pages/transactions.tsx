@@ -22,7 +22,7 @@ import type { Transaction } from '@/types'
 export default function TransactionsPage() {
   const [params, setParams] = useSearchParams()
   const txns = useTransactions()
-  const { employee, supplier } = useLookups()
+  const { employee } = useLookups()
   const [viewing, setViewing] = useState<Transaction | null>(null)
 
   const q = params.get('q') ?? ''
@@ -43,7 +43,7 @@ export default function TransactionsPage() {
   const rows = useMemo(
     () =>
       (txns.data ?? []).filter((t) => {
-        const who = t.employeeId ? employee.get(t.employeeId)?.name : t.supplierId ? supplier.get(t.supplierId)?.name : ''
+        const who = t.employeeId ? employee.get(t.employeeId)?.name : ''
         return (
           matches(q, t.refNo, t.itemCode, t.itemName, who, t.office, t.remarks) &&
           (!type || t.type === type) &&
@@ -52,7 +52,7 @@ export default function TransactionsPage() {
           (!to || t.date <= to)
         )
       }),
-    [txns.data, q, type, itemType, from, to, employee, supplier],
+    [txns.data, q, type, itemType, from, to, employee],
   )
 
   const columns = useMemo<Columns<Transaction>>(() => {
@@ -98,12 +98,12 @@ export default function TransactionsPage() {
         },
       }),
       col.accessor(
-        (t) => (t.employeeId ? (employee.get(t.employeeId)?.name ?? t.office) : t.supplierId ? (supplier.get(t.supplierId)?.name ?? '') : ''),
+        (t) => (t.employeeId ? (employee.get(t.employeeId)?.name ?? t.office) : ''),
         {
           id: 'party',
-          header: 'Employee / Supplier',
+          header: 'Employee',
           sortFn: 'text',
-          meta: { label: 'Employee / Supplier' },
+          meta: { label: 'Employee' },
           cell: ({ row, getValue }) =>
             getValue() ? (
               <div className="min-w-32">
@@ -122,7 +122,7 @@ export default function TransactionsPage() {
         meta: { className: 'max-w-56 truncate text-muted-foreground' },
       }),
     ]
-  }, [employee, supplier])
+  }, [employee])
 
   const exportCsv = () => {
     downloadCsv(
@@ -137,7 +137,6 @@ export default function TransactionsPage() {
         Unit: t.unit,
         Employee: t.employeeId ? (employee.get(t.employeeId)?.name ?? '') : '',
         Office: t.office,
-        Supplier: t.supplierId ? (supplier.get(t.supplierId)?.name ?? '') : '',
         Remarks: t.remarks,
         'Encoded by': t.createdBy,
       })),
@@ -239,7 +238,6 @@ export default function TransactionsPage() {
                     ['Quantity', `${signedQty(viewing) > 0 ? '+' : '−'}${num.format(Math.abs(viewing.quantity))} ${viewing.unit}`],
                     ['Employee', viewing.employeeId ? (employee.get(viewing.employeeId)?.name ?? '—') : '—'],
                     ['Office', viewing.office || '—'],
-                    ['Supplier', viewing.supplierId ? (supplier.get(viewing.supplierId)?.name ?? '—') : '—'],
                     ['Encoded by', viewing.createdBy],
                     ['Recorded', formatDateTime(viewing.createdAt)],
                   ] as const

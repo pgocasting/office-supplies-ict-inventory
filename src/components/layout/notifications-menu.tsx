@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Bell, BellOff, CheckCheck, CircleAlert, Wrench, XCircle } from 'lucide-react'
+import { Bell, BellOff, CheckCheck, Wrench, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
@@ -14,7 +14,6 @@ import { useState } from 'react'
 
 const KIND: Record<NotificationKind, { icon: typeof Bell; className: string; label: string }> = {
   'out-of-stock': { icon: XCircle, className: 'text-[var(--critical)]', label: 'Out of stock' },
-  'low-stock': { icon: CircleAlert, className: 'text-[var(--warning)]', label: 'Low stock' },
   repair: { icon: Wrench, className: 'text-[var(--serious)]', label: 'Repair' },
 }
 

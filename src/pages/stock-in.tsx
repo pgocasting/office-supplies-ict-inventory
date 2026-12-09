@@ -16,7 +16,7 @@ import { PageHeader } from '@/components/common/page-header'
 import { EmptyState, ErrorState } from '@/components/common/states'
 import { LineItems, LineLabel, LineRow } from '@/components/forms/line-items'
 import { useAuth } from '@/hooks/use-auth'
-import { useAppMutation, useLookups, useSettings, useSupplies, useTransactions } from '@/hooks/use-data'
+import { useAppMutation, useSettings, useSupplies, useTransactions } from '@/hooks/use-data'
 import { services } from '@/services'
 import { fieldA11y } from '@/lib/form'
 import { groupByRef, nextRefNo } from '@/lib/refs'
@@ -27,7 +27,6 @@ import type { Supply } from '@/types'
 export default function StockInPage() {
   const { can } = useAuth()
   const txns = useTransactions()
-  const { supplier } = useLookups()
 
   const receipts = useMemo(() => groupByRef((txns.data ?? []).filter((t) => t.type === 'STOCK_IN')).slice(0, 8), [txns.data])
 
@@ -85,7 +84,7 @@ export default function StockInPage() {
                     <div className="min-w-0">
                       <p className="font-mono text-xs font-medium">{r.refNo}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {formatDate(r.date)} · {r.supplierId ? supplier.get(r.supplierId)?.name : '—'}
+                        {formatDate(r.date)} · {r.lines} item{r.lines === 1 ? '' : 's'}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
@@ -110,7 +109,6 @@ function StockInForm() {
   const supplies = useSupplies()
   const settings = useSettings()
   const txns = useTransactions()
-  const { suppliers } = useLookups()
 
   if (supplies.isLoading || settings.isLoading || txns.isLoading) {
     return (
@@ -128,7 +126,6 @@ function StockInForm() {
     <StockInFields
       key={ref}
       supplies={supplies.data ?? []}
-      supplierOptions={suppliers.filter((s) => s.status === 'Active').map((s) => ({ value: s.id, label: s.name }))}
       initialRef={ref}
       initialItem={params.get('item') ?? ''}
     />
@@ -137,12 +134,10 @@ function StockInForm() {
 
 function StockInFields({
   supplies,
-  supplierOptions,
   initialRef,
   initialItem,
 }: {
   supplies: Supply[]
-  supplierOptions: { value: string; label: string }[]
   initialRef: string
   initialItem: string
 }) {
@@ -151,7 +146,6 @@ function StockInFields({
   const defaults: StockInValues = {
     date: today(),
     refNo: initialRef,
-    supplierId: first?.supplierId ?? '',
     remarks: '',
     lines: [{ supplyId: first?.id ?? '', quantity: 1 }],
   }
@@ -179,31 +173,12 @@ function StockInFields({
 
   return (
     <form noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="grid gap-5">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Date received" htmlFor="si-date" required error={errors.date?.message}>
           <Input type="date" max={today()} {...register('date')} {...fieldA11y('si-date', errors.date)} />
         </FormField>
         <FormField label="DR / invoice no." htmlFor="si-ref" required error={errors.refNo?.message}>
           <Input {...register('refNo')} {...fieldA11y('si-ref', errors.refNo)} className="font-mono" autoComplete="off" />
-        </FormField>
-        <FormField label="Supplier" htmlFor="si-supplier" required error={errors.supplierId?.message}>
-          <Controller
-            control={control}
-            name="supplierId"
-            render={({ field, fieldState }) => (
-              <Combobox
-                id="si-supplier"
-                value={field.value}
-                onChange={field.onChange}
-                options={supplierOptions}
-                placeholder="Choose a supplier"
-                searchPlaceholder="Search suppliers…"
-                emptyText={supplierOptions.length ? "No match found." : "No suppliers yet. Add one under Master Data → Suppliers."}
-                invalid={!!fieldState.error}
-                describedBy="si-supplier-msg"
-              />
-            )}
-          />
         </FormField>
       </div>
 

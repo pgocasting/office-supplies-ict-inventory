@@ -45,7 +45,7 @@ export default function DashboardPage() {
   const supplies = useSupplies()
   const equipment = useEquipment()
   const txns = useTransactions()
-  const { category, employee, supplier } = useLookups()
+  const { category, employee } = useLookups()
   const [addSupply, setAddSupply] = useState(false)
   const [addEquipment, setAddEquipment] = useState(false)
   const [dist, setDist] = useState<'supplies' | 'equipment'>('supplies')
@@ -232,7 +232,7 @@ export default function DashboardPage() {
                   <TableHead>Type</TableHead>
                   <TableHead>Item</TableHead>
                   <TableHead className="text-right">Qty</TableHead>
-                  <TableHead className="hidden pr-5 md:table-cell">Employee / Supplier</TableHead>
+                  <TableHead className="hidden pr-5 md:table-cell">Employee</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -255,7 +255,7 @@ export default function DashboardPage() {
                         {num.format(Math.abs(q))} <span className="font-normal text-muted-foreground">{t.unit}</span>
                       </TableCell>
                       <TableCell className="hidden max-w-48 truncate pr-5 text-muted-foreground md:table-cell">
-                        {t.employeeId ? employee.get(t.employeeId)?.name : t.supplierId ? supplier.get(t.supplierId)?.name : '—'}
+                        {t.employeeId ? employee.get(t.employeeId)?.name : '—'}
                       </TableCell>
                     </TableRow>
                   )

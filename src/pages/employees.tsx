@@ -183,7 +183,7 @@ export default function EmployeesPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Employees / End Users"
-        description="People who request supplies and hold accountable equipment"
+        description="People who request supplies, with their issuance history"
         actions={
           <>
             <Button variant="outline" onClick={exportCsv} disabled={!rows.length}>

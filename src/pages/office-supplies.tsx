@@ -355,7 +355,7 @@ function SupplyDetailsSheet({
   onEdit?: (s: Supply) => void
 }) {
   const txns = useTransactions()
-  const { category, supplier, employee } = useLookups()
+  const { category, employee } = useLookups()
   const history = useMemo(
     () =>
       (txns.data ?? [])
@@ -371,7 +371,6 @@ function SupplyDetailsSheet({
         ['Category', category.get(supply.categoryId)?.name ?? '—'],
         ['Unit', supply.unit],
         ['Total issued', `${num.format(issuedQty)} ${supply.unit}`],
-        ['Preferred supplier', supply.supplierId ? (supplier.get(supply.supplierId)?.name ?? '—') : '—'],
         ['Location', supply.location || '—'],
         ['Last updated', formatDate(supply.updatedAt)],
       ]
@@ -428,7 +427,6 @@ function SupplyDetailsSheet({
                           <span className="block truncate text-xs text-muted-foreground">
                             {formatDate(t.date)}
                             {t.employeeId && ` · ${employee.get(t.employeeId)?.name ?? t.office}`}
-                            {t.supplierId && ` · ${supplier.get(t.supplierId)?.name ?? ''}`}
                           </span>
                         </span>
                       </li>

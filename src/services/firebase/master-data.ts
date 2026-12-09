@@ -1,5 +1,5 @@
 import { deleteDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore'
-import type { Category, CategoryInput, Employee, EmployeeInput, Equipment, Supplier, SupplierInput } from '@/types'
+import type { Category, CategoryInput, Employee, EmployeeInput, Equipment } from '@/types'
 import { ServiceError, type CrudService } from '../types'
 import { C, call, col, fromDoc, getOr404, listAll, newRef, nowIso, ref, sameKey, toData } from './common'
 
@@ -41,36 +41,6 @@ export const categories: CrudService<Category, CategoryInput> = {
 
 async function categoryUse(id: string) {
   return (await countWhere(C.supplies, 'categoryId', id)) + (await countWhere(C.equipment, 'categoryId', id))
-}
-
-export const suppliers: CrudService<Supplier, SupplierInput> = {
-  list: () => call(() => listAll<Supplier>(C.suppliers)),
-  create: (input) =>
-    call(async () => {
-      const all = await listAll<Supplier>(C.suppliers)
-      if (all.some((s) => sameKey(s.name, input.name))) throw new ServiceError('conflict', `A supplier named ${input.name} already exists.`)
-      const r = newRef(C.suppliers)
-      const s: Supplier = { ...input, id: r.id, createdAt: nowIso() }
-      await setDoc(r, toData(s))
-      return s
-    }),
-  update: (id, input) =>
-    call(async () => {
-      const s = await getOr404<Supplier>(C.suppliers, id, 'Supplier')
-      if (input.name) {
-        const all = await listAll<Supplier>(C.suppliers)
-        if (all.some((x) => x.id !== id && sameKey(x.name, input.name))) throw new ServiceError('conflict', `A supplier named ${input.name} already exists.`)
-      }
-      await updateDoc(ref(C.suppliers, id), input)
-      return { ...s, ...input }
-    }),
-  remove: (id) =>
-    call(async () => {
-      await getOr404<Supplier>(C.suppliers, id, 'Supplier')
-      const n = (await countWhere(C.supplies, 'supplierId', id)) + (await countWhere(C.equipment, 'supplierId', id))
-      if (n) throw new ServiceError('conflict', `${n} item${n === 1 ? ' is' : 's are'} linked to this supplier. Set it to Inactive instead.`)
-      await deleteDoc(ref(C.suppliers, id))
-    }),
 }
 
 async function heldBy(employeeId: string) {

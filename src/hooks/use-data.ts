@@ -13,7 +13,6 @@ export const queryClient = new QueryClient({
 
 export const qk = {
   categories: ['categories'],
-  suppliers: ['suppliers'],
   employees: ['employees'],
   supplies: ['supplies'],
   equipment: ['equipment'],
@@ -25,7 +24,6 @@ export const qk = {
 } as const
 
 export const useCategories = () => useQuery({ queryKey: qk.categories, queryFn: services.categories.list })
-export const useSuppliers = () => useQuery({ queryKey: qk.suppliers, queryFn: services.suppliers.list })
 export const useEmployees = () => useQuery({ queryKey: qk.employees, queryFn: services.employees.list })
 export const useSupplies = () => useQuery({ queryKey: qk.supplies, queryFn: services.supplies.list })
 export const useEquipment = () => useQuery({ queryKey: qk.equipment, queryFn: services.equipment.list })
@@ -37,19 +35,16 @@ export const useNotifications = () => useQuery({ queryKey: qk.notifications, que
 /** id → record maps for showing names in tables. */
 export function useLookups() {
   const categories = useCategories()
-  const suppliers = useSuppliers()
   const employees = useEmployees()
   return useMemo(
     () => ({
       category: new Map((categories.data ?? []).map((c) => [c.id, c])),
-      supplier: new Map((suppliers.data ?? []).map((s) => [s.id, s])),
       employee: new Map((employees.data ?? []).map((e) => [e.id, e])),
       categories: categories.data ?? [],
-      suppliers: suppliers.data ?? [],
       employees: employees.data ?? [],
-      isLoading: categories.isLoading || suppliers.isLoading || employees.isLoading,
+      isLoading: categories.isLoading || employees.isLoading,
     }),
-    [categories.data, suppliers.data, employees.data, categories.isLoading, suppliers.isLoading, employees.isLoading],
+    [categories.data, employees.data, categories.isLoading, employees.isLoading],
   )
 }
 
