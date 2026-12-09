@@ -6,7 +6,7 @@ Runs on **Firebase**: Firebase Authentication for sign-in and Cloud Firestore fo
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in your Firebase web app config
+# optional: .env.local (see .env.example) overrides the Firebase config built into src/lib/firebase.ts
 npm run dev      # development server
 npm run build    # type-check + production build in dist/
 npm run lint
