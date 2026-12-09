@@ -1,16 +1,43 @@
 import { useMemo, useState } from 'react'
-import { Field } from '../components/ui'
-import { ICT_STATUSES, ICT_TYPES, SUPPLY_CATEGORIES, stockLevel } from '../lib/constants'
-import { downloadCsv, formatDate, num, peso, today, usePersistentState } from '../lib/util'
-import type { IctItem, StockTxn, Supply } from '../types'
+import { Link } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ClipboardList,
+  Download,
+  FileSpreadsheet,
+  Monitor,
+  PenLine,
+  Printer,
+  Send,
+  SlidersHorizontal,
+  UserCheck,
+  type LucideIcon,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { FilterSelect } from '@/components/common/filters'
+import { PageHeader } from '@/components/common/page-header'
+import { ErrorState } from '@/components/common/states'
+import { useAuth } from '@/hooks/use-auth'
+import { useEquipment, useLookups, useSettings, useSupplies, useTransactions } from '@/hooks/use-data'
+import { CONDITIONS, EQUIPMENT_STATUSES, signedQty, supplyStatus } from '@/lib/constants'
+import { downloadCsv, formatDate, num, peso, today } from '@/lib/util'
+import { cn } from '@/lib/utils'
+import type { Supply, Transaction } from '@/types'
 
-type ReportKey = 'ict' | 'count' | 'issued' | 'card'
+type ReportKey = 'equipment' | 'accountability' | 'count' | 'issued' | 'card' | 'reorder'
 
-const REPORTS: { key: ReportKey; label: string; desc: string }[] = [
-  { key: 'ict', label: 'ICT Equipment Inventory', desc: 'Equipment list with status, end user and cost' },
-  { key: 'count', label: 'Supplies Inventory', desc: 'Physical count — stock balance as of a date' },
-  { key: 'issued', label: 'Supplies Issued', desc: 'Issuances (RIS) within a date range' },
-  { key: 'card', label: 'Stock Card', desc: 'In / out history of one item with running balance' },
+const REPORTS: { key: ReportKey; label: string; desc: string; icon: LucideIcon }[] = [
+  { key: 'equipment', label: 'ICT Equipment Inventory', desc: 'All equipment with condition, status and cost', icon: Monitor },
+  { key: 'accountability', label: 'Equipment Accountability', desc: 'Equipment held per employee (PAR)', icon: UserCheck },
+  { key: 'count', label: 'Physical Count of Supplies', desc: 'Balance of every item as of a date', icon: ClipboardList },
+  { key: 'issued', label: 'Supplies Issued', desc: 'Issuances (RIS) within a date range', icon: Send },
+  { key: 'card', label: 'Stock Card', desc: 'One item’s receipts, issuances and balance', icon: FileSpreadsheet },
+  { key: 'reorder', label: 'Reorder Report', desc: 'Low and out-of-stock items to purchase', icon: AlertTriangle },
 ]
 
 type Cell = string | number
@@ -29,26 +56,22 @@ interface ReportData {
   filename: string
 }
 
-interface Settings {
-  agency: string
-  preparedBy: string
-  preparedPos: string
-  approvedBy: string
-  approvedPos: string
-}
-
 const firstOfMonth = () => today().slice(0, 8) + '01'
 
 /** Quantity on hand at the end of `date`, worked back from the current balance. */
-function balanceAsOf(s: Supply, txns: StockTxn[], date: string) {
-  let q = s.qty
-  for (const t of txns) {
-    if (t.supplyId === s.id && t.date > date) q += t.kind === 'IN' ? -t.qty : t.qty
-  }
+function balanceAsOf(s: Supply, txns: Transaction[], date: string) {
+  let q = s.quantity
+  for (const t of txns) if (t.itemId === s.id && t.date > date) q -= signedQty(t)
   return q
 }
 
-function display(v: Cell, col: Col) {
+function prevDay(iso: string) {
+  const d = new Date(iso + 'T00:00:00')
+  d.setDate(d.getDate() - 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function display(v: Cell | undefined, col: Col) {
   if (v === '' || v === null || v === undefined) return ''
   switch (col.kind) {
     case 'money':
@@ -62,113 +85,129 @@ function display(v: Cell, col: Col) {
   }
 }
 
-export default function Reports({
-  ict,
-  supplies,
-  txns,
-}: {
-  ict: IctItem[]
-  supplies: Supply[]
-  txns: StockTxn[]
-}) {
-  const [report, setReport] = useState<ReportKey>('ict')
-  const [settings, setSettings] = usePersistentState<Settings>('inv.reportSettings', () => ({
-    agency: '',
-    preparedBy: '',
-    preparedPos: 'Supply Officer',
-    approvedBy: '',
-    approvedPos: 'Head of Office',
-  }))
-  const [showSettings, setShowSettings] = useState(false)
+export default function ReportsPage() {
+  const { can } = useAuth()
+  const supplies = useSupplies()
+  const equipment = useEquipment()
+  const txnsQ = useTransactions()
+  const settingsQ = useSettings()
+  const { category, categories, employee, employees, supplier } = useLookups()
 
-  // filters
+  const [report, setReport] = useState<ReportKey>('equipment')
   const [office, setOffice] = useState('')
   const [status, setStatus] = useState('')
-  const [type, setType] = useState('')
-  const [category, setCategory] = useState('')
+  const [condition, setCondition] = useState('')
+  const [cat, setCat] = useState('')
+  const [empId, setEmpId] = useState('')
   const [asOf, setAsOf] = useState(today())
   const [from, setFrom] = useState(firstOfMonth())
   const [to, setTo] = useState(today())
   const [itemId, setItemId] = useState('')
 
-  const ictOffices = useMemo(() => [...new Set(ict.map((i) => i.office).filter(Boolean))].sort(), [ict])
-  const issueOffices = useMemo(
-    () => [...new Set(txns.filter((t) => t.kind === 'OUT' && !t.note).map((t) => t.office))].sort(),
-    [txns],
-  )
-  const sortedSupplies = useMemo(
-    () => [...supplies].sort((a, b) => a.stockNo.localeCompare(b.stockNo)),
-    [supplies],
-  )
-  const cardItem = supplies.find((s) => s.id === itemId) ?? sortedSupplies[0]
+  const sup = useMemo(() => supplies.data ?? [], [supplies.data])
+  const eqs = useMemo(() => equipment.data ?? [], [equipment.data])
+  const txns = useMemo(() => txnsQ.data ?? [], [txnsQ.data])
+  const settings = settingsQ.data
+  const offices = useMemo(() => [...new Set(employees.map((e) => e.office))].sort(), [employees])
+  const sortedSupplies = useMemo(() => [...sup].sort((a, b) => a.code.localeCompare(b.code)), [sup])
+  const cardItem = sup.find((s) => s.id === itemId) ?? sortedSupplies[0]
 
   const data: ReportData = useMemo(() => {
-    const period = `For the period ${formatDate(from)} – ${formatDate(to)}`
+    const holder = (id: string | null) => (id ? employee.get(id) : undefined)
 
-    if (report === 'ict') {
-      const list = ict
-        .filter((i) => (!office || i.office === office) && (!status || i.status === status) && (!type || i.type === type))
-        .sort((a, b) => a.office.localeCompare(b.office) || a.propertyNo.localeCompare(b.propertyNo))
-      const total = list.reduce((s, i) => s + i.cost, 0)
-      const scope = [office, type, status].filter(Boolean).join(' · ')
+    if (report === 'equipment') {
+      const list = eqs
+        .filter((e) => (!cat || e.categoryId === cat) && (!condition || e.condition === condition) && (!status || e.status === status))
+        .sort((a, b) => a.assetNo.localeCompare(b.assetNo))
+      const total = list.reduce((s, e) => s + e.cost, 0)
+      const scope = [category.get(cat)?.name, condition, status].filter(Boolean).join(' · ')
       return {
         title: 'Inventory Report of ICT Equipment',
         period: `As of ${formatDate(today())}${scope ? ` · ${scope}` : ''}`,
         cols: [
-          { label: 'Property No.', kind: 'mono' },
-          { label: 'Type' },
+          { label: 'Asset No.', kind: 'mono' },
+          { label: 'Item' },
           { label: 'Brand / Model' },
           { label: 'Serial No.', kind: 'mono' },
-          { label: 'Assigned To' },
-          { label: 'Office' },
+          { label: 'Accountable' },
           { label: 'Date Acquired', kind: 'date' },
+          { label: 'Condition' },
           { label: 'Status' },
           { label: 'Cost', kind: 'money' },
         ],
-        rows: list.map((i) => [i.propertyNo, i.type, i.brandModel, i.serialNo, i.assignedTo, i.office, i.dateAcquired, i.status, i.cost]),
+        rows: list.map((e) => [
+          e.assetNo, e.name, `${e.brand} ${e.model}`, e.serialNo, holder(e.employeeId)?.name ?? '', e.acquisitionDate, e.condition, e.status, e.cost,
+        ]),
         footer: ['Total', '', '', '', '', '', '', `${list.length} units`, total],
         summary: [
-          { label: 'Total units', value: num.format(list.length) },
+          { label: 'Units', value: num.format(list.length) },
           { label: 'Total cost', value: peso.format(total) },
-          ...ICT_STATUSES.map((st) => ({
-            label: st,
-            value: num.format(list.filter((i) => i.status === st).length),
-          })),
+          ...EQUIPMENT_STATUSES.map((st) => ({ label: st, value: num.format(list.filter((e) => e.status === st).length) })),
         ],
         empty: 'No equipment matches the selected filters.',
-        filename: `ict-equipment-report-${today()}.csv`,
+        filename: `ict-equipment-inventory-${today()}.csv`,
+      }
+    }
+
+    if (report === 'accountability') {
+      const list = eqs
+        .filter((e) => e.status === 'Issued' && e.employeeId)
+        .map((e) => ({ e, emp: holder(e.employeeId)! }))
+        .filter(({ emp }) => emp && (!empId || emp.id === empId) && (!office || emp.office === office))
+        .sort((a, b) => a.emp.office.localeCompare(b.emp.office) || a.emp.name.localeCompare(b.emp.name) || a.e.assetNo.localeCompare(b.e.assetNo))
+      const issuedOn = new Map<string, string>()
+      for (const t of txns) if (t.type === 'EQUIPMENT_ISSUE' && (issuedOn.get(t.itemId) ?? '') < t.date) issuedOn.set(t.itemId, t.date)
+      const total = list.reduce((s, x) => s + x.e.cost, 0)
+      const people = new Set(list.map((x) => x.emp.id))
+      return {
+        title: 'Equipment Accountability Report',
+        period: `As of ${formatDate(today())}${empId ? ` · ${employee.get(empId)?.name}` : office ? ` · ${office}` : ''}`,
+        cols: [
+          { label: 'Employee' },
+          { label: 'Office' },
+          { label: 'Asset No.', kind: 'mono' },
+          { label: 'Item' },
+          { label: 'Serial No.', kind: 'mono' },
+          { label: 'Date Issued', kind: 'date' },
+          { label: 'Condition' },
+          { label: 'Cost', kind: 'money' },
+        ],
+        rows: list.map(({ e, emp }) => [
+          emp.name, emp.office, e.assetNo, `${e.name} — ${e.brand} ${e.model}`, e.serialNo, issuedOn.get(e.id) ?? '', e.condition, e.cost,
+        ]),
+        footer: ['Total', '', '', '', '', '', `${list.length} units`, total],
+        summary: [
+          { label: 'Employees', value: num.format(people.size) },
+          { label: 'Units issued', value: num.format(list.length) },
+          { label: 'Total cost', value: peso.format(total) },
+        ],
+        empty: 'No equipment is issued to the selected employee or office.',
+        filename: `equipment-accountability-${today()}.csv`,
       }
     }
 
     if (report === 'count') {
       const list = sortedSupplies
-        .filter((s) => !category || s.category === category)
+        .filter((s) => !cat || s.categoryId === cat)
         .map((s) => {
           const bal = balanceAsOf(s, txns, asOf)
-          return { s, bal, level: stockLevel({ ...s, qty: bal }) }
+          return { s, bal, level: supplyStatus({ quantity: bal, reorderLevel: s.reorderLevel }) }
         })
-      const total = list.reduce((a, x) => a + x.bal * x.s.unitCost, 0)
       return {
         title: 'Report on the Physical Count of Supplies',
-        period: `As of ${formatDate(asOf)}${category ? ` · ${category}` : ''}`,
+        period: `As of ${formatDate(asOf)}${cat ? ` · ${category.get(cat)?.name}` : ''}`,
         cols: [
-          { label: 'Stock No.', kind: 'mono' },
-          { label: 'Description' },
+          { label: 'Item Code', kind: 'mono' },
+          { label: 'Item' },
           { label: 'Unit' },
-          { label: 'Unit Cost', kind: 'money' },
           { label: 'Balance', kind: 'num' },
-          { label: 'Total Value', kind: 'money' },
           { label: 'Remarks' },
         ],
-        rows: list.map(({ s, bal, level }) => [
-          s.stockNo, s.description, s.unit, s.unitCost, bal, bal * s.unitCost, level === 'In stock' ? '' : level,
-        ]),
-        footer: ['Total', '', '', '', '', total, ''],
+        rows: list.map(({ s, bal, level }) => [s.code, s.name, s.unit, bal, level === 'In Stock' ? '' : level]),
         summary: [
           { label: 'Items', value: num.format(list.length) },
-          { label: 'Total value', value: peso.format(total) },
-          { label: 'Low stock', value: num.format(list.filter((x) => x.level === 'Low stock').length) },
-          { label: 'Out of stock', value: num.format(list.filter((x) => x.level === 'Out of stock').length) },
+          { label: 'Low stock', value: num.format(list.filter((x) => x.level === 'Low Stock').length) },
+          { label: 'Out of stock', value: num.format(list.filter((x) => x.level === 'Out of Stock').length) },
         ],
         empty: 'No supply items to report.',
         filename: `supplies-physical-count-${asOf}.csv`,
@@ -176,69 +215,91 @@ export default function Reports({
     }
 
     if (report === 'issued') {
-      const byId = new Map(supplies.map((s) => [s.id, s]))
       const list = txns
-        .filter((t) => t.kind === 'OUT' && !t.note && t.date >= from && t.date <= to && (!office || t.office === office))
-        .sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference))
-      const rows = list.map((t) => {
-        const s = byId.get(t.supplyId)
-        const cost = s?.unitCost ?? 0
-        return [t.date, t.reference, t.office, s?.stockNo ?? '—', t.itemName, t.unit, t.qty, cost, t.qty * cost] as Cell[]
-      })
-      const total = rows.reduce((a, r) => a + Number(r[8]), 0)
-      const offices = new Set(list.map((t) => t.office))
+        .filter((t) => t.type === 'STOCK_OUT' && t.date >= from && t.date <= to && (!office || t.office === office))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.refNo.localeCompare(b.refNo))
+      const rows = list.map((t) => [t.date, t.refNo, holder(t.employeeId)?.name ?? '', t.office, t.itemCode, t.itemName, t.unit, t.quantity] as Cell[])
+      const totalQty = list.reduce((a, t) => a + t.quantity, 0)
       return {
         title: 'Report of Supplies and Materials Issued',
-        period: period + (office ? ` · ${office}` : ''),
+        period: `For the period ${formatDate(from)} – ${formatDate(to)}${office ? ` · ${office}` : ''}`,
         cols: [
           { label: 'Date', kind: 'date' },
           { label: 'RIS No.', kind: 'mono' },
+          { label: 'Requested by' },
           { label: 'Office' },
-          { label: 'Stock No.', kind: 'mono' },
+          { label: 'Item Code', kind: 'mono' },
           { label: 'Item' },
           { label: 'Unit' },
-          { label: 'Qty Issued', kind: 'num' },
-          { label: 'Unit Cost', kind: 'money' },
-          { label: 'Amount', kind: 'money' },
+          { label: 'Qty', kind: 'num' },
         ],
         rows,
-        footer: ['Total', '', '', '', '', '', list.reduce((a, t) => a + t.qty, 0), '', total],
+        footer: ['Total', '', '', '', '', '', '', totalQty],
         summary: [
-          { label: 'Issuances', value: num.format(list.length) },
-          { label: 'Offices served', value: num.format(offices.size) },
-          { label: 'Total amount', value: peso.format(total) },
+          { label: 'RIS documents', value: num.format(new Set(list.map((t) => t.refNo)).size) },
+          { label: 'Offices served', value: num.format(new Set(list.map((t) => t.office)).size) },
+          { label: 'Total quantity', value: num.format(totalQty) },
         ],
         empty: 'No issuances in this period.',
         filename: `supplies-issued-${from}-to-${to}.csv`,
       }
     }
 
+    if (report === 'reorder') {
+      const list = sortedSupplies
+        .filter((s) => s.quantity <= s.reorderLevel && (!cat || s.categoryId === cat))
+        .map((s) => ({ s, order: Math.max(s.reorderLevel * 2 - s.quantity, 1) }))
+      return {
+        title: 'Reorder Report — Supplies for Purchase',
+        period: `As of ${formatDate(today())}${cat ? ` · ${category.get(cat)?.name}` : ''}`,
+        cols: [
+          { label: 'Item Code', kind: 'mono' },
+          { label: 'Item' },
+          { label: 'Unit' },
+          { label: 'On Hand', kind: 'num' },
+          { label: 'Reorder Level', kind: 'num' },
+          { label: 'Suggested Qty', kind: 'num' },
+          { label: 'Preferred Supplier' },
+        ],
+        rows: list.map(({ s, order }) => [
+          s.code, s.name, s.unit, s.quantity, s.reorderLevel, order, s.supplierId ? (supplier.get(s.supplierId)?.name ?? '') : '',
+        ]),
+        summary: [
+          { label: 'Items to reorder', value: num.format(list.length) },
+          { label: 'Out of stock', value: num.format(list.filter((x) => x.s.quantity <= 0).length) },
+        ],
+        empty: 'Every item is above its reorder level.',
+        filename: `reorder-report-${today()}.csv`,
+      }
+    }
+
     // stock card
     const s = cardItem
-    if (!s) {
-      return { title: 'Stock Card', period, cols: [], rows: [], summary: [], empty: 'Add a supply item first.', filename: 'stock-card.csv' }
-    }
+    if (!s) return { title: 'Stock Card', period: '', cols: [], rows: [], summary: [], empty: 'Add a supply item first.', filename: 'stock-card.csv' }
     const opening = balanceAsOf(s, txns, prevDay(from))
     let bal = opening
     let rin = 0
     let rout = 0
     const moves = txns
-      .filter((t) => t.supplyId === s.id && t.date >= from && t.date <= to)
-      .sort((a, b) => a.date.localeCompare(b.date))
+      .filter((t) => t.itemId === s.id && t.date >= from && t.date <= to)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
     const rows: Cell[][] = [[from, '', 'Balance forward', '', '', opening]]
     for (const t of moves) {
-      bal += t.kind === 'IN' ? t.qty : -t.qty
-      if (t.kind === 'IN') rin += t.qty
-      else rout += t.qty
-      rows.push([t.date, t.reference, t.office, t.kind === 'IN' ? t.qty : '', t.kind === 'OUT' ? t.qty : '', bal])
+      const d = signedQty(t)
+      bal += d
+      if (d > 0) rin += d
+      else rout -= d
+      const party =
+        t.type === 'ADJUSTMENT' ? t.remarks : t.supplierId ? (supplier.get(t.supplierId)?.name ?? '') : `${holder(t.employeeId)?.name ?? ''} · ${t.office}`
+      rows.push([t.date, t.refNo, party, d > 0 ? d : '', d < 0 ? -d : '', bal])
     }
     return {
       title: 'Stock Card',
-      period: `${s.stockNo} · ${s.description} (${s.unit}) · ${formatDate(from)} – ${formatDate(to)}`,
+      period: `${s.code} · ${s.name} (${s.unit}) · ${formatDate(from)} – ${formatDate(to)}`,
       cols: [
         { label: 'Date', kind: 'date' },
         { label: 'Reference', kind: 'mono' },
-        { label: 'Office / Supplier' },
+        { label: 'Supplier / Requested by' },
         { label: 'Receipt Qty', kind: 'num' },
         { label: 'Issue Qty', kind: 'num' },
         { label: 'Balance', kind: 'num' },
@@ -252,203 +313,270 @@ export default function Reports({
         { label: 'Ending balance', value: `${num.format(bal)} ${s.unit}` },
       ],
       empty: '',
-      filename: `stock-card-${s.stockNo}-${from}-to-${to}.csv`,
+      filename: `stock-card-${s.code}-${from}-to-${to}.csv`,
     }
-  }, [report, ict, supplies, sortedSupplies, txns, office, status, type, category, asOf, from, to, cardItem])
+  }, [report, eqs, txns, sortedSupplies, cardItem, cat, condition, status, empId, office, asOf, from, to, category, employee, supplier])
 
-  function exportCsv() {
+  const exportCsv = () => {
     const rows = [...data.rows, ...(data.footer ? [data.footer] : [])]
-    downloadCsv(
-      data.filename,
-      rows.map((r) => Object.fromEntries(data.cols.map((c, i) => [c.label, r[i] ?? '']))),
-    )
+    downloadCsv(data.filename, rows.map((r) => Object.fromEntries(data.cols.map((c, i) => [c.label, r[i] ?? '']))))
+    toast.success('Report exported to CSV')
   }
 
-  const setS = (k: keyof Settings, v: string) => setSettings((p) => ({ ...p, [k]: v }))
   const pick = (k: ReportKey) => {
     setReport(k)
     setOffice('')
+    setCat('')
   }
 
+  const loading = supplies.isLoading || equipment.isLoading || txnsQ.isLoading || settingsQ.isLoading
+  const error = supplies.error ?? equipment.error ?? txnsQ.error ?? settingsQ.error
+  const supplyCats = categories.filter((c) => c.type === 'Supply').map((c) => ({ value: c.id, label: c.name }))
+
   return (
-    <div className="stack">
-      <div className="report-picker no-print">
-        {REPORTS.map((r) => (
-          <button key={r.key} className="report-option" aria-pressed={report === r.key} onClick={() => pick(r.key)}>
-            <strong>{r.label}</strong>
-            <span className="muted small">{r.desc}</span>
-          </button>
-        ))}
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        className="print:hidden"
+        title="Reports"
+        description="Printable reports for ICT equipment and office supplies"
+        actions={
+          <>
+            {can('settings.manage') && (
+              <Button variant="outline" asChild>
+                <Link to="/settings?tab=signatories">
+                  <PenLine /> Signatories
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" onClick={exportCsv} disabled={!data.rows.length || loading}>
+              <Download /> Export CSV
+            </Button>
+            <Button onClick={() => window.print()} disabled={loading || !!error}>
+              <Printer /> Print / Save PDF
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 print:hidden">
+        {REPORTS.map((r) => {
+          const active = report === r.key
+          return (
+            <button
+              key={r.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => pick(r.key)}
+              className={cn(
+                'flex items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary/50',
+                active && 'border-primary bg-brand-soft ring-1 ring-primary',
+              )}
+            >
+              <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground', active && 'bg-primary text-primary-foreground')}>
+                <r.icon className="size-4" />
+              </span>
+              <span className="grid gap-0.5">
+                <span className={cn('text-sm font-semibold', active && 'text-brand')}>{r.label}</span>
+                <span className="text-xs text-muted-foreground">{r.desc}</span>
+              </span>
+            </button>
+          )
+        })}
       </div>
 
-      <div className="toolbar no-print">
-        {report === 'ict' && (
+      <Card className="flex-row flex-wrap items-end gap-3 px-4 py-4 print:hidden">
+        <span className="flex items-center gap-1.5 self-center text-sm font-medium text-muted-foreground">
+          <SlidersHorizontal className="size-4" /> Filters
+        </span>
+        {report === 'equipment' && (
           <>
-            <select value={office} onChange={(e) => setOffice(e.target.value)} aria-label="Office">
-              <option value="">All offices</option>
-              {ictOffices.map((o) => <option key={o}>{o}</option>)}
-            </select>
-            <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
-              <option value="">All types</option>
-              {ICT_TYPES.map((t) => <option key={t}>{t}</option>)}
-            </select>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-              <option value="">All statuses</option>
-              {ICT_STATUSES.map((s) => <option key={s}>{s}</option>)}
-            </select>
+            <LabeledFilter label="Category">
+              <FilterSelect
+                label="Category"
+                allLabel="All categories"
+                value={cat}
+                onChange={setCat}
+                options={categories.filter((c) => c.type === 'Equipment').map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </LabeledFilter>
+            <LabeledFilter label="Condition">
+              <FilterSelect label="Condition" allLabel="All conditions" value={condition} onChange={setCondition} options={CONDITIONS} />
+            </LabeledFilter>
+            <LabeledFilter label="Status">
+              <FilterSelect label="Status" allLabel="All statuses" value={status} onChange={setStatus} options={EQUIPMENT_STATUSES} />
+            </LabeledFilter>
           </>
         )}
-        {report === 'count' && (
+        {report === 'accountability' && (
           <>
-            <label className="inline-field">
-              As of <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
-            </label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-              <option value="">All categories</option>
-              {SUPPLY_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-            </select>
+            <LabeledFilter label="Office">
+              <FilterSelect label="Office" allLabel="All offices" value={office} onChange={(v) => (setOffice(v), setEmpId(''))} options={offices} className="sm:w-56" />
+            </LabeledFilter>
+            <LabeledFilter label="Employee">
+              <FilterSelect
+                label="Employee"
+                allLabel="All employees"
+                value={empId}
+                onChange={setEmpId}
+                options={employees.filter((e) => !office || e.office === office).map((e) => ({ value: e.id, label: e.name }))}
+                className="sm:w-56"
+              />
+            </LabeledFilter>
           </>
         )}
-        {report === 'card' && (
-          <select value={cardItem?.id ?? ''} onChange={(e) => setItemId(e.target.value)} aria-label="Item" className="item-select">
-            {sortedSupplies.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.stockNo} — {s.description}
-              </option>
-            ))}
-          </select>
+        {(report === 'count' || report === 'reorder') && (
+          <>
+            {report === 'count' && <DateField id="asOf" label="As of" value={asOf} max={today()} onChange={setAsOf} />}
+            <LabeledFilter label="Category">
+              <FilterSelect label="Category" allLabel="All categories" value={cat} onChange={setCat} options={supplyCats} />
+            </LabeledFilter>
+          </>
+        )}
+        {report === 'card' && sortedSupplies.length > 0 && (
+          <LabeledFilter label="Item">
+            <FilterSelect
+              label="Item"
+              className="sm:w-80"
+              value={cardItem?.id ?? ''}
+              onChange={setItemId}
+              options={sortedSupplies.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
+            />
+          </LabeledFilter>
         )}
         {(report === 'issued' || report === 'card') && (
           <>
-            <label className="inline-field">
-              From <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-            </label>
-            <label className="inline-field">
-              To <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
-            </label>
+            <DateField id="from" label="From" value={from} max={to} onChange={setFrom} />
+            <DateField id="to" label="To" value={to} min={from} max={today()} onChange={setTo} />
           </>
         )}
         {report === 'issued' && (
-          <select value={office} onChange={(e) => setOffice(e.target.value)} aria-label="Office">
-            <option value="">All offices</option>
-            {issueOffices.map((o) => <option key={o}>{o}</option>)}
-          </select>
+          <LabeledFilter label="Office">
+            <FilterSelect label="Office" allLabel="All offices" value={office} onChange={setOffice} options={offices} className="sm:w-56" />
+          </LabeledFilter>
         )}
-        <span className="spacer" />
-        <button className="btn" onClick={() => setShowSettings((v) => !v)} aria-expanded={showSettings}>
-          Signatories
-        </button>
-        <button className="btn" onClick={exportCsv} disabled={!data.rows.length}>
-          Export CSV
-        </button>
-        <button className="btn btn-primary" onClick={() => window.print()}>
-          Print / Save PDF
-        </button>
-      </div>
+      </Card>
 
-      {showSettings && (
-        <div className="card no-print">
-          <div className="form settings-form">
-            <Field label="Agency / Office name (report header)" wide>
-              <input value={settings.agency} onChange={(e) => setS('agency', e.target.value)} placeholder="e.g. Provincial Supply Office" />
-            </Field>
-            <Field label="Prepared by">
-              <input value={settings.preparedBy} onChange={(e) => setS('preparedBy', e.target.value)} />
-            </Field>
-            <Field label="Position">
-              <input value={settings.preparedPos} onChange={(e) => setS('preparedPos', e.target.value)} />
-            </Field>
-            <Field label="Approved by">
-              <input value={settings.approvedBy} onChange={(e) => setS('approvedBy', e.target.value)} />
-            </Field>
-            <Field label="Position">
-              <input value={settings.approvedPos} onChange={(e) => setS('approvedPos', e.target.value)} />
-            </Field>
-          </div>
-        </div>
-      )}
+      {error ? (
+        <Card>
+          <ErrorState error={error} onRetry={() => [supplies, equipment, txnsQ, settingsQ].forEach((q) => q.refetch())} />
+        </Card>
+      ) : loading ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : (
+        <Card className="paper gap-0 px-6 py-8 sm:px-10">
+          <header className="paper-head">
+            {settings?.agencyName && <div className="paper-agency">{settings.agencyName}</div>}
+            {settings?.officeName && <div className="paper-office">{settings.officeName}</div>}
+            <h2>{data.title}</h2>
+            <p className="text-muted-foreground">{data.period}</p>
+          </header>
 
-      <article className="card paper">
-        <header className="paper-head">
-          {settings.agency && <div className="paper-agency">{settings.agency}</div>}
-          <h2>{data.title}</h2>
-          <p className="muted">{data.period}</p>
-        </header>
-
-        {data.summary.length > 0 && (
-          <dl className="paper-summary">
-            {data.summary.map((x) => (
-              <div key={x.label}>
-                <dt>{x.label}</dt>
-                <dd>{x.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-
-        <div className="table-scroll">
-          <table className="table report-table">
-            <thead>
-              <tr>
-                {data.cols.map((c) => (
-                  <th key={c.label} className={c.kind === 'num' || c.kind === 'money' ? 'num' : ''}>
-                    {c.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r, i) => (
-                <tr key={i}>
-                  {data.cols.map((c, j) => (
-                    <td key={j} className={c.kind === 'num' || c.kind === 'money' ? 'num' : c.kind === 'mono' ? 'mono' : c.kind === 'date' ? 'nowrap' : ''}>
-                      {display(r[j], c)}
-                    </td>
-                  ))}
-                </tr>
+          {data.summary.length > 0 && (
+            <dl className="paper-summary">
+              {data.summary.map((x) => (
+                <div key={x.label}>
+                  <dt>{x.label}</dt>
+                  <dd>{x.value}</dd>
+                </div>
               ))}
-              {data.rows.length === 0 && (
+            </dl>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="report-table">
+              <thead>
                 <tr>
-                  <td colSpan={data.cols.length || 1} className="muted empty">
-                    {data.empty}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-            {data.footer && data.rows.length > 0 && (
-              <tfoot>
-                <tr>
-                  {data.cols.map((c, j) => (
-                    <td key={j} className={c.kind === 'num' || c.kind === 'money' ? 'num' : ''}>
-                      {display(data.footer![j], c)}
-                    </td>
+                  {data.cols.map((c) => (
+                    <th key={c.label} className={c.kind === 'num' || c.kind === 'money' ? 'num' : ''}>
+                      {c.label}
+                    </th>
                   ))}
                 </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {data.rows.map((r, i) => (
+                  <tr key={i}>
+                    {data.cols.map((c, j) => (
+                      <td
+                        key={j}
+                        className={c.kind === 'num' || c.kind === 'money' ? 'num' : c.kind === 'mono' ? 'mono' : c.kind === 'date' ? 'whitespace-nowrap' : ''}
+                      >
+                        {display(r[j], c)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {data.rows.length === 0 && (
+                  <tr>
+                    <td colSpan={data.cols.length || 1} className="py-8 text-center text-muted-foreground">
+                      {data.empty}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {data.footer && data.rows.length > 0 && (
+                <tfoot>
+                  <tr>
+                    {data.cols.map((c, j) => (
+                      <td key={j} className={c.kind === 'num' || c.kind === 'money' ? 'num' : ''}>
+                        {display(data.footer![j], c)}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
 
-        <footer className="signatures">
-          <div>
-            <span className="muted small">Prepared by:</span>
-            <div className="sig-name">{settings.preparedBy || ' '}</div>
-            <div className="small">{settings.preparedPos}</div>
-          </div>
-          <div>
-            <span className="muted small">Approved by:</span>
-            <div className="sig-name">{settings.approvedBy || ' '}</div>
-            <div className="small">{settings.approvedPos}</div>
-          </div>
-        </footer>
-        <p className="muted small printed-on">Generated {formatDate(today())}</p>
-      </article>
+          <footer className="signatures">
+            <div>
+              <span className="text-xs text-muted-foreground">Prepared by:</span>
+              <div className="sig-name">{settings?.signatories.preparedBy || ' '}</div>
+              <div className="text-xs">{settings?.signatories.preparedByPosition}</div>
+            </div>
+            <div>
+              <span className="text-xs text-muted-foreground">Approved by:</span>
+              <div className="sig-name">{settings?.signatories.approvedBy || ' '}</div>
+              <div className="text-xs">{settings?.signatories.approvedByPosition}</div>
+            </div>
+          </footer>
+          <p className="printed-on text-xs text-muted-foreground">Generated {formatDate(today())}</p>
+        </Card>
+      )}
     </div>
   )
 }
 
-function prevDay(iso: string) {
-  const d = new Date(iso + 'T00:00:00')
-  d.setDate(d.getDate() - 1)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+function LabeledFilter({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid w-full gap-1 sm:w-auto">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  )
+}
+
+function DateField({
+  id,
+  label,
+  value,
+  onChange,
+  min,
+  max,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (v: string) => void
+  min?: string
+  max?: string
+}) {
+  return (
+    <div className="grid gap-1">
+      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
+        {label}
+      </Label>
+      <Input id={id} type="date" className="w-40" value={value} min={min} max={max} onChange={(e) => e.target.value && onChange(e.target.value)} />
+    </div>
+  )
 }
