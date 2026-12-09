@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,8 @@ import { useAppMutation, useLookups, useSettings, useSupplies } from '@/hooks/us
 import { services } from '@/services'
 import { UNITS } from '@/lib/constants'
 import { fieldA11y } from '@/lib/form'
+import { detectCategory } from '@/lib/categorize'
+import { detectUnit } from '@/lib/units'
 import { num } from '@/lib/util'
 import { supplySchema, takenBy, type SupplyValues } from '@/lib/validations'
 import type { Supply } from '@/types'
@@ -56,6 +58,8 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
     register,
     control,
     handleSubmit,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<SupplyValues>({
     resolver: zodResolver(schema),
@@ -85,6 +89,47 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
     },
   )
 
+  // Unit and category follow the item name until the user picks one themselves.
+  const supplyCategories = useMemo(() => categories.filter((c) => c.type === 'Supply'), [categories])
+  const [auto, setAuto] = useState<{ unit: string | null; categoryId: string | null }>({ unit: null, categoryId: null })
+  const unit = useWatch({ control, name: 'unit' })
+  const categoryId = useWatch({ control, name: 'categoryId' })
+  const onNameChange = (name: string) => {
+    const guesses = {
+      unit: detectUnit(name),
+      categoryId: detectCategory(name, supplyCategories, supplies.data ?? [], supply?.id),
+    }
+    const next = { ...auto }
+    for (const field of ['unit', 'categoryId'] as const) {
+      const guess = guesses[field]
+      if (!guess) continue
+      const current = getValues(field)
+      const pickedByHand = current !== '' && current !== auto[field] && current !== supply?.[field]
+      if (pickedByHand || current === guess) continue
+      setValue(field, guess, { shouldDirty: true, shouldValidate: !!errors[field] })
+      next[field] = guess
+    }
+    if (next.unit !== auto.unit || next.categoryId !== auto.categoryId) setAuto(next)
+  }
+
+  // When editing, offer to fix a unit/category that does not match the name.
+  const name = useWatch({ control, name: 'name' })
+  const suggestion = useMemo(() => {
+    if (!supply) return null
+    const u = detectUnit(name ?? '')
+    const c = detectCategory(name ?? '', supplyCategories, supplies.data ?? [], supply.id)
+    const fix = { unit: u && u !== unit ? u : null, categoryId: c && c !== categoryId ? c : null }
+    return fix.unit || fix.categoryId ? fix : null
+  }, [supply, name, unit, categoryId, supplyCategories, supplies.data])
+  const applySuggestion = () => {
+    if (!suggestion) return
+    for (const field of ['unit', 'categoryId'] as const) {
+      const v = suggestion[field]
+      if (v) setValue(field, v, { shouldDirty: true, shouldValidate: true })
+    }
+    setAuto({ unit: suggestion.unit ?? auto.unit, categoryId: suggestion.categoryId ?? auto.categoryId })
+  }
+
   const qty = useWatch({ control, name: 'quantity' })
   const diff = supply && Number.isFinite(qty) ? qty - supply.quantity : 0
 
@@ -94,20 +139,42 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
         <FormField label="Item code" htmlFor="code" required error={errors.code?.message}>
           <Input {...register('code')} {...fieldA11y('code', errors.code)} className="font-mono" autoComplete="off" />
         </FormField>
-        <FormField label="Item name" htmlFor="name" required error={errors.name?.message}>
-          <Input {...register('name')} {...fieldA11y('name', errors.name)} placeholder="e.g. Bond paper A4" />
+        <FormField
+          label="Item name"
+          htmlFor="name"
+          required
+          error={errors.name?.message}
+          hint={
+            suggestion ? (
+              <span>
+                Suggested from the name:{' '}
+                {[suggestion.unit, supplyCategories.find((c) => c.id === suggestion.categoryId)?.name].filter(Boolean).join(' · ')}{' '}
+                <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={applySuggestion}>
+                  Apply
+                </Button>
+              </span>
+            ) : undefined
+          }
+        >
+          <Input {...register('name', { onChange: (e) => onNameChange(e.target.value) })} {...fieldA11y('name', errors.name)} placeholder="e.g. Bond paper A4" />
         </FormField>
-        <FormField label="Category" htmlFor="categoryId" required error={errors.categoryId?.message}>
+        <FormField
+          label="Category"
+          htmlFor="categoryId"
+          required
+          error={errors.categoryId?.message}
+          hint={auto.categoryId && categoryId === auto.categoryId ? 'Detected from the item name. Change it if needed.' : undefined}
+        >
           <FormSelect
             control={control}
             name="categoryId"
             id="categoryId"
             placeholder="Choose a category"
             emptyText="No supply categories yet. Add one under Master Data → Categories."
-            options={categories.filter((c) => c.type === 'Supply').map((c) => ({ value: c.id, label: c.name }))}
+            options={supplyCategories.map((c) => ({ value: c.id, label: c.name }))}
           />
         </FormField>
-        <FormField label="Unit" htmlFor="unit" required error={errors.unit?.message}>
+        <FormField label="Unit" htmlFor="unit" required error={errors.unit?.message} hint={auto.unit && unit === auto.unit ? 'Detected from the item name. Change it if needed.' : undefined}>
           <FormSelect control={control} name="unit" id="unit" placeholder="Choose a unit" options={UNITS} />
         </FormField>
         <FormField
