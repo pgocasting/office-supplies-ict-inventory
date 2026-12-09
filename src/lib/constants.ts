@@ -31,17 +31,15 @@ export const EQUIPMENT_STATUS_TONE: Record<EquipmentStatus, Tone> = {
   Disposed: 'critical',
 }
 
-export const SUPPLY_STATUSES: SupplyStatus[] = ['In Stock', 'Low Stock', 'Out of Stock']
+export const SUPPLY_STATUSES: SupplyStatus[] = ['In Stock', 'Out of Stock']
 export const SUPPLY_STATUS_TONE: Record<SupplyStatus, Tone> = {
   'In Stock': 'good',
-  'Low Stock': 'warning',
   'Out of Stock': 'critical',
 }
 
-export function supplyStatus(s: Pick<Supply, 'quantity' | 'reorderLevel'>): SupplyStatus {
-  if (s.quantity <= 0) return 'Out of Stock'
-  if (s.quantity <= s.reorderLevel) return 'Low Stock'
-  return 'In Stock'
+/** Status follows the available quantity only. */
+export function supplyStatus(s: Pick<Supply, 'quantity'>): SupplyStatus {
+  return s.quantity <= 0 ? 'Out of Stock' : 'In Stock'
 }
 
 export const TXN_LABEL: Record<TxnType, string> = {

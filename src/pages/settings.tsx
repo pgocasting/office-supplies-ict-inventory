@@ -349,15 +349,11 @@ function InventoryCard({ settings }: { settings: AppSettings }) {
   return (
     <SettingsCard
       title="Inventory"
-      description="Defaults for new items and reference numbers."
+      description="Prefixes for reference numbers."
       onSubmit={handleSubmit((v) => save.mutate(v, { onSuccess: () => reset(v) }))}
       footer={<SaveButton pending={save.isPending} dirty={isDirty} />}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Default reorder level" htmlFor="i-reorder" required error={errors.defaultReorderLevel?.message} hint="Pre-filled when adding a supply item">
-          <Input type="number" min={0} {...register('defaultReorderLevel', { valueAsNumber: true })} {...fieldA11y('i-reorder', errors.defaultReorderLevel)} />
-        </FormField>
-        <div className="hidden sm:block" />
         <FormField label="Stock in prefix" htmlFor="i-in" required error={errors.prefixes?.stockIn?.message} hint="e.g. DR-2026-0001">
           <Input {...register('prefixes.stockIn')} {...fieldA11y('i-in', errors.prefixes?.stockIn)} className="font-mono uppercase" />
         </FormField>
@@ -406,7 +402,7 @@ function SignatoriesCard({ settings }: { settings: AppSettings }) {
 }
 
 const NOTIFY = [
-  { key: 'lowStock', label: 'Low and out-of-stock alerts', desc: 'When a supply reaches its reorder level' },
+  { key: 'lowStock', label: 'Out-of-stock alerts', desc: 'When a supply item runs out' },
   { key: 'repair', label: 'Repair alerts', desc: 'When equipment is marked For Repair' },
 ] as const
 

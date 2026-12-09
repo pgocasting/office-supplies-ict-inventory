@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { Eye, Monitor, Package, PackageMinus, RotateCcw, Search, Send } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -20,12 +22,12 @@ import { EmptyState, ErrorState } from '@/components/common/states'
 import { StatusBadge } from '@/components/common/status-badge'
 import { LineItems, LineLabel, LineRow } from '@/components/forms/line-items'
 import { useAuth } from '@/hooks/use-auth'
-import { useAppMutation, useEquipment, useLookups, useSettings, useSupplies, useTransactions } from '@/hooks/use-data'
+import { qk, useAppMutation, useEquipment, useLookups, useSettings, useSupplies, useTransactions } from '@/hooks/use-data'
 import { services } from '@/services'
 import { CONDITION_TONE } from '@/lib/constants'
 import { fieldA11y } from '@/lib/form'
 import { groupByRef, nextRefNo } from '@/lib/refs'
-import { formatDate, matches, num, today } from '@/lib/util'
+import { errorMessage, formatDate, matches, num, today } from '@/lib/util'
 import { cn } from '@/lib/utils'
 import {
   issueEquipmentSchema,
@@ -164,6 +166,35 @@ const employeeOptions = (list: Employee[]) =>
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((e) => ({ value: e.id, label: e.name, keywords: `${e.employeeNo} ${e.office}`, hint: e.office }))
 
+/** "Requested by" / "Accountable employee": a name that is not on the list yet is added to Employees. */
+function useAddEmployee() {
+  const qc = useQueryClient()
+  return async (name: string) => {
+    try {
+      const list = qc.getQueryData<Employee[]>(qk.employees) ?? []
+      const max = list.reduce((m, e) => Math.max(m, Number(e.employeeNo.match(/(\d+)$/)?.[1] ?? 0)), 0)
+      const e = await services.employees.create({
+        employeeNo: `EMP-${String(max + 1).padStart(4, '0')}`,
+        name,
+        position: '',
+        office: '',
+        email: '',
+        phone: '',
+        status: 'Active',
+      })
+      qc.setQueryData<Employee[]>(qk.employees, (old) => [...(old ?? []), e])
+      toast.success(`${name} added to Employees`, { description: 'You can add their position and office later in Employees.' })
+      return e.id
+    } catch (err) {
+      toast.error(errorMessage(err))
+      throw err
+    }
+  }
+}
+
+const employeeHint = (e: Employee | undefined) =>
+  e ? [e.position, e.office].filter(Boolean).join(' · ') || 'Position and office not set yet (Employees)' : undefined
+
 // ---------- Supplies (RIS) ----------
 
 function SuppliesIssueForm() {
@@ -198,6 +229,7 @@ function SuppliesIssueFields({
   employees: Employee[]
   initialItem: string
 }) {
+  const addEmployee = useAddEmployee()
   const byId = useMemo(() => new Map(supplies.map((s) => [s.id, s])), [supplies])
   const onHand = useMemo(() => new Map(supplies.map((s) => [s.id, { qty: s.quantity, unit: s.unit }])), [supplies])
   const schema = useMemo(() => stockOutSchema(onHand), [onHand])
@@ -252,7 +284,7 @@ function SuppliesIssueFields({
           htmlFor="so-employee"
           required
           error={errors.employeeId?.message}
-          hint={emp ? `${emp.position} · ${emp.office}` : undefined}
+          hint={employeeHint(emp)}
         >
           <Controller
             control={control}
@@ -264,8 +296,9 @@ function SuppliesIssueFields({
                 onChange={field.onChange}
                 options={employeeOptions(employees)}
                 placeholder="Choose an employee"
-                searchPlaceholder="Search name, office…"
-                emptyText={employees.length ? "No match found." : "No employees yet. Add one under Master Data → Employees."}
+                searchPlaceholder="Search or type a new name…"
+                emptyText={employees.length ? "No match found." : "No employees yet. Type a name to add one."}
+                onCreate={addEmployee}
                 invalid={!!fieldState.error}
                 describedBy="so-employee-msg"
               />
@@ -339,7 +372,7 @@ function SuppliesIssueFields({
               </div>
               <div className="flex items-center justify-between text-sm md:block md:pt-2 md:text-right">
                 <span className="text-xs text-muted-foreground md:hidden">After issue</span>
-                <span className={cn('font-medium tabular-nums', after !== null && after < 0 && 'text-destructive', s && after !== null && after >= 0 && after <= s.reorderLevel && 'text-warning-ink')}>
+                <span className={cn('font-medium tabular-nums', after !== null && after < 0 && 'text-destructive', s && after !== null && after === 0 && 'text-warning-ink')}>
                   {after === null ? '—' : num.format(after)}
                 </span>
               </div>
@@ -402,6 +435,7 @@ function EquipmentIssueFields({
   employees: Employee[]
   initialIds: string[]
 }) {
+  const addEmployee = useAddEmployee()
   const [search, setSearch] = useState('')
   const available = useMemo(() => equipment.filter(issuable).sort((a, b) => a.assetNo.localeCompare(b.assetNo)), [equipment])
   const defaults: IssueEquipmentValues = {
@@ -441,7 +475,7 @@ function EquipmentIssueFields({
           htmlFor="eq-employee"
           required
           error={errors.employeeId?.message}
-          hint={emp ? `${emp.position} · ${emp.office}` : undefined}
+          hint={employeeHint(emp)}
         >
           <Controller
             control={control}
@@ -453,8 +487,9 @@ function EquipmentIssueFields({
                 onChange={field.onChange}
                 options={employeeOptions(employees)}
                 placeholder="Choose an employee"
-                searchPlaceholder="Search name, office…"
-                emptyText={employees.length ? "No match found." : "No employees yet. Add one under Master Data → Employees."}
+                searchPlaceholder="Search or type a new name…"
+                emptyText={employees.length ? "No match found." : "No employees yet. Type a name to add one."}
+                onCreate={addEmployee}
                 invalid={!!fieldState.error}
                 describedBy="eq-employee-msg"
               />

@@ -37,7 +37,7 @@ const REPORTS: { key: ReportKey; label: string; desc: string; icon: LucideIcon }
   { key: 'count', label: 'Physical Count of Supplies', desc: 'Balance of every item as of a date', icon: ClipboardList },
   { key: 'issued', label: 'Supplies Issued', desc: 'Issuances (RIS) within a date range', icon: Send },
   { key: 'card', label: 'Stock Card', desc: 'One item’s receipts, issuances and balance', icon: FileSpreadsheet },
-  { key: 'reorder', label: 'Reorder Report', desc: 'Low and out-of-stock items to purchase', icon: AlertTriangle },
+  { key: 'reorder', label: 'Out-of-Stock Report', desc: 'Items with zero on hand, to purchase', icon: AlertTriangle },
 ]
 
 type Cell = string | number
@@ -191,7 +191,7 @@ export default function ReportsPage() {
         .filter((s) => !cat || s.categoryId === cat)
         .map((s) => {
           const bal = balanceAsOf(s, txns, asOf)
-          return { s, bal, level: supplyStatus({ quantity: bal, reorderLevel: s.reorderLevel }) }
+          return { s, bal, level: supplyStatus({ quantity: bal }) }
         })
       return {
         title: 'Report on the Physical Count of Supplies',
@@ -206,7 +206,6 @@ export default function ReportsPage() {
         rows: list.map(({ s, bal, level }) => [s.code, s.name, s.unit, bal, level === 'In Stock' ? '' : level]),
         summary: [
           { label: 'Items', value: num.format(list.length) },
-          { label: 'Low stock', value: num.format(list.filter((x) => x.level === 'Low Stock').length) },
           { label: 'Out of stock', value: num.format(list.filter((x) => x.level === 'Out of Stock').length) },
         ],
         empty: 'No supply items to report.',
@@ -247,29 +246,22 @@ export default function ReportsPage() {
 
     if (report === 'reorder') {
       const list = sortedSupplies
-        .filter((s) => s.quantity <= s.reorderLevel && (!cat || s.categoryId === cat))
-        .map((s) => ({ s, order: Math.max(s.reorderLevel * 2 - s.quantity, 1) }))
+        .filter((s) => s.quantity <= 0 && (!cat || s.categoryId === cat))
+        .map((s) => ({ s }))
       return {
-        title: 'Reorder Report — Supplies for Purchase',
+        title: 'Out-of-Stock Report — Supplies for Purchase',
         period: `As of ${formatDate(today())}${cat ? ` · ${category.get(cat)?.name}` : ''}`,
         cols: [
           { label: 'Item Code', kind: 'mono' },
           { label: 'Item' },
           { label: 'Unit' },
           { label: 'On Hand', kind: 'num' },
-          { label: 'Reorder Level', kind: 'num' },
-          { label: 'Suggested Qty', kind: 'num' },
           { label: 'Preferred Supplier' },
         ],
-        rows: list.map(({ s, order }) => [
-          s.code, s.name, s.unit, s.quantity, s.reorderLevel, order, s.supplierId ? (supplier.get(s.supplierId)?.name ?? '') : '',
-        ]),
-        summary: [
-          { label: 'Items to reorder', value: num.format(list.length) },
-          { label: 'Out of stock', value: num.format(list.filter((x) => x.s.quantity <= 0).length) },
-        ],
-        empty: 'Every item is above its reorder level.',
-        filename: `reorder-report-${today()}.csv`,
+        rows: list.map(({ s }) => [s.code, s.name, s.unit, s.quantity, s.supplierId ? (supplier.get(s.supplierId)?.name ?? '') : '']),
+        summary: [{ label: 'Out of stock', value: num.format(list.length) }],
+        empty: 'Every item has stock on hand.',
+        filename: `out-of-stock-report-${today()}.csv`,
       }
     }
 

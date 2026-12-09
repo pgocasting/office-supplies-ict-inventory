@@ -41,7 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Inventory',
     items: [
-      { title: 'Office Supplies', path: '/office-supplies', icon: Package, description: 'Consumable stock and reorder levels' },
+      { title: 'Office Supplies', path: '/office-supplies', icon: Package, description: 'Consumable stock and availability' },
       { title: 'ICT Equipment', path: '/ict-equipment', icon: Monitor, description: 'Computers, printers and other assets' },
     ],
   },

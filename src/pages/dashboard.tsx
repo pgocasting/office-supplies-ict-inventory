@@ -17,7 +17,6 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -65,18 +64,17 @@ export default function DashboardPage() {
       issued: eqs.filter((e) => e.status === 'Issued').length,
       holders: new Set(eqs.filter((e) => e.status === 'Issued').map((e) => e.employeeId)).size,
       available: eqs.filter((e) => e.status === 'Available').length,
-      low: sup.filter((s) => s.quantity <= s.reorderLevel).length,
       out: sup.filter((s) => s.quantity <= 0).length,
       damaged: active.filter((e) => e.condition === 'Damaged').length,
       repair: active.filter((e) => e.condition === 'For Repair').length,
     }
   }, [sup, eqs])
 
-  const lowStock = useMemo(
+  const outOfStock = useMemo(
     () =>
       sup
-        .filter((s) => s.quantity <= s.reorderLevel)
-        .sort((a, b) => a.quantity / Math.max(a.reorderLevel, 1) - b.quantity / Math.max(b.reorderLevel, 1)),
+        .filter((s) => s.quantity <= 0)
+        .sort((a, b) => a.name.localeCompare(b.name)),
     [sup],
   )
 
@@ -131,13 +129,13 @@ export default function DashboardPage() {
         <StatCard label="Issued Equipment" value={num.format(kpi.issued)} hint={`Held by ${kpi.holders} employees`} icon={UserCheck} loading={loading} to="/ict-equipment?status=Issued" />
         <StatCard label="Available Equipment" value={num.format(kpi.available)} hint="Ready to issue" icon={MonitorCheck} tone="good" loading={loading} to="/ict-equipment?status=Available" />
         <StatCard
-          label="Low Stock Items"
-          value={num.format(kpi.low)}
-          hint={kpi.out ? `${kpi.out} out of stock` : 'None out of stock'}
+          label="Out of Stock Items"
+          value={num.format(kpi.out)}
+          hint={kpi.out ? 'Zero on hand, needs restocking' : 'Every item has stock'}
           icon={AlertTriangle}
           tone="warning"
           loading={loading}
-          to="/office-supplies?status=Low Stock"
+          to="/office-supplies?status=Out of Stock"
         />
         <StatCard
           label="Damaged / For Repair"
@@ -268,24 +266,24 @@ export default function DashboardPage() {
         </Panel>
 
         <Panel
-          title="Low-stock alerts"
-          description={lowStock.length ? `${lowStock.length} items at or below reorder level` : 'Everything is above its reorder level'}
+          title="Out-of-stock items"
+          description={outOfStock.length ? `${outOfStock.length} items with zero on hand` : 'Every item has stock on hand'}
           loading={loading}
           action={
-            lowStock.length > 0 && (
+            outOfStock.length > 0 && (
               <Button variant="ghost" size="sm" asChild>
                 <Link to="/reports">
-                  Reorder report <ArrowRight />
+                  Out-of-stock report <ArrowRight />
                 </Link>
               </Button>
             )
           }
         >
-          {lowStock.length === 0 ? (
+          {outOfStock.length === 0 ? (
             <EmptyState icon={CheckCircle2} title="All stocked up" className="py-6" />
           ) : (
             <ul className="-my-1 divide-y">
-              {lowStock.slice(0, 6).map((s) => {
+              {outOfStock.slice(0, 6).map((s) => {
                 const st = supplyStatus(s)
                 return (
                   <li key={s.id} className="flex items-center gap-3 py-2.5">
@@ -294,16 +292,9 @@ export default function DashboardPage() {
                         <span className="truncate text-sm font-medium">{s.name}</span>
                         <StatusBadge tone={SUPPLY_STATUS_TONE[st]}>{st}</StatusBadge>
                       </div>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <Progress
-                          value={Math.min(100, (s.quantity / Math.max(s.reorderLevel, 1)) * 100)}
-                          className="h-1.5 flex-1"
-                          aria-label={`${s.quantity} of reorder level ${s.reorderLevel}`}
-                        />
-                        <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">
-                          {num.format(s.quantity)} / {num.format(s.reorderLevel)} {s.unit}
-                        </span>
-                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {s.code} · 0 {s.unit} on hand
+                      </p>
                     </div>
                     {can('transactions.write') && (
                       <Button variant="outline" size="icon-sm" asChild>
@@ -315,10 +306,10 @@ export default function DashboardPage() {
                   </li>
                 )
               })}
-              {lowStock.length > 6 && (
+              {outOfStock.length > 6 && (
                 <li className="pt-2.5">
                   <Button variant="link" size="sm" className="h-auto p-0" asChild>
-                    <Link to="/office-supplies?status=Low Stock">+{lowStock.length - 6} more</Link>
+                    <Link to="/office-supplies?status=Out of Stock">+{outOfStock.length - 6} more</Link>
                   </Button>
                 </li>
               )}

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  AlertTriangle,
   Download,
   Eye,
   MoreHorizontal,
@@ -43,14 +42,21 @@ import { downloadCsv, formatDate, matches, num, today } from '@/lib/util'
 import { cn } from '@/lib/utils'
 import type { Supply, SupplyStatus } from '@/types'
 
-const STATUS_ORDER: Record<SupplyStatus, number> = { 'Out of Stock': 0, 'Low Stock': 1, 'In Stock': 2 }
+const STATUS_ORDER: Record<SupplyStatus, number> = { 'Out of Stock': 0, 'In Stock': 1 }
 
 export default function OfficeSuppliesPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { can } = useAuth()
   const supplies = useSupplies()
+  const txns = useTransactions()
   const { category, categories } = useLookups()
+  // total quantity issued (Stock Out) per item
+  const issued = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const t of txns.data ?? []) if (t.type === 'STOCK_OUT') m.set(t.itemId, (m.get(t.itemId) ?? 0) + t.quantity)
+    return m
+  }, [txns.data])
 
   const q = params.get('q') ?? ''
   const status = params.get('status') ?? ''
@@ -91,10 +97,10 @@ export default function OfficeSuppliesPage() {
     return {
       count: all.length,
       units: all.reduce((a, s) => a + s.quantity, 0),
-      low: all.filter((s) => supplyStatus(s) === 'Low Stock').length,
+      issued: all.reduce((a, s) => a + (issued.get(s.id) ?? 0), 0),
       out: all.filter((s) => supplyStatus(s) === 'Out of Stock').length,
     }
-  }, [all])
+  }, [all, issued])
 
   const columns = useMemo<Columns<Supply>>(() => {
     const col = columnHelper<Supply>()
@@ -129,10 +135,12 @@ export default function OfficeSuppliesPage() {
         meta: { className: 'text-right tabular-nums font-medium', headClassName: 'text-right' },
         cell: ({ getValue }) => num.format(getValue()),
       }),
-      col.accessor('reorderLevel', {
-        header: 'Reorder Level',
+      col.accessor((s) => issued.get(s.id) ?? 0, {
+        id: 'issued',
+        header: 'Issued',
         sortFn: 'basic',
         meta: { className: 'text-right tabular-nums text-muted-foreground', headClassName: 'text-right' },
+        cell: ({ getValue }) => num.format(getValue()),
       }),
       col.accessor('location', { header: 'Location', sortFn: 'text', meta: { className: 'whitespace-nowrap text-muted-foreground' } }),
       col.accessor((s) => supplyStatus(s), {
@@ -198,7 +206,7 @@ export default function OfficeSuppliesPage() {
         },
       }),
     ]
-  }, [category, can, navigate])
+  }, [category, can, navigate, issued])
 
   const exportCsv = () => {
     downloadCsv(
@@ -210,7 +218,7 @@ export default function OfficeSuppliesPage() {
         Category: category.get(s.categoryId)?.name ?? '',
         Unit: s.unit,
         'Available Qty': s.quantity,
-        'Reorder Level': s.reorderLevel,
+        Issued: issued.get(s.id) ?? 0,
         Status: supplyStatus(s),
         Location: s.location,
       })),
@@ -224,7 +232,7 @@ export default function OfficeSuppliesPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Office Supplies"
-        description="Consumable stock and reorder levels"
+        description="Consumable stock, issued quantities and availability"
         actions={
           <>
             <Button variant="outline" onClick={exportCsv} disabled={!rows.length}>
@@ -247,14 +255,7 @@ export default function OfficeSuppliesPage() {
       <StatGrid className="grid-cols-2 xl:grid-cols-4">
         <StatCard label="Supply items" value={num.format(stats.count)} icon={Package} loading={supplies.isLoading} hint={`${categories.filter((c) => c.type === 'Supply').length} categories`} />
         <StatCard label="Units on hand" value={num.format(stats.units)} icon={Layers} loading={supplies.isLoading} hint="All items combined" />
-        <StatCard
-          label="Low stock"
-          value={num.format(stats.low)}
-          icon={AlertTriangle}
-          tone="warning"
-          loading={supplies.isLoading}
-          hint="At or below reorder level"
-        />
+        <StatCard label="Units issued" value={num.format(stats.issued)} icon={PackageMinus} loading={supplies.isLoading || txns.isLoading} hint="All Stock Out so far" />
         <StatCard label="Out of stock" value={num.format(stats.out)} icon={XCircle} tone="critical" loading={supplies.isLoading} hint="Zero on hand" />
       </StatGrid>
 
@@ -363,12 +364,13 @@ function SupplyDetailsSheet({
         .slice(0, 12),
     [txns.data, supply?.id],
   )
+  const issuedQty = (txns.data ?? []).filter((t) => t.itemId === supply?.id && t.type === 'STOCK_OUT').reduce((n, t) => n + t.quantity, 0)
   const st = supply ? supplyStatus(supply) : 'In Stock'
   const fields: [string, string][] = supply
     ? [
         ['Category', category.get(supply.categoryId)?.name ?? '—'],
         ['Unit', supply.unit],
-        ['Reorder level', `${num.format(supply.reorderLevel)} ${supply.unit}`],
+        ['Total issued', `${num.format(issuedQty)} ${supply.unit}`],
         ['Preferred supplier', supply.supplierId ? (supplier.get(supply.supplierId)?.name ?? '—') : '—'],
         ['Location', supply.location || '—'],
         ['Last updated', formatDate(supply.updatedAt)],

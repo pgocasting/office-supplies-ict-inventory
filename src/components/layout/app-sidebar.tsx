@@ -27,7 +27,7 @@ export function AppSidebar() {
   const settings = useSettings()
 
   const badges: Record<string, number> = {
-    '/office-supplies': (supplies.data ?? []).filter((s) => s.quantity <= s.reorderLevel).length,
+    '/office-supplies': (supplies.data ?? []).filter((s) => s.quantity <= 0).length,
     '/ict-equipment': (equipment.data ?? []).filter((e) => e.condition === 'For Repair' && e.status !== 'Disposed').length,
   }
   const badgeLabel: Record<string, string> = {

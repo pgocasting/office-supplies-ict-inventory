@@ -43,7 +43,7 @@ export interface Employee {
   createdAt: ISODateTime
 }
 
-export type SupplyStatus = 'In Stock' | 'Low Stock' | 'Out of Stock'
+export type SupplyStatus = 'In Stock' | 'Out of Stock'
 
 export interface Supply {
   id: string

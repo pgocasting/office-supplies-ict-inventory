@@ -161,15 +161,14 @@ export const notifications: NotificationService = {
       }
       if (cfg.notifications.lowStock) {
         for (const s of supplyList) {
-          if (s.quantity > s.reorderLevel) continue
-          const out = s.quantity <= 0
+          if (s.quantity > 0) continue
           list.push({
-            id: `stock-${s.id}-${out ? 'out' : 'low'}`,
-            kind: out ? 'out-of-stock' : 'low-stock',
-            title: out ? `${s.name} is out of stock` : `${s.name} is running low`,
-            description: out ? `Reorder level is ${s.reorderLevel} ${s.unit}.` : `${s.quantity} ${s.unit} left · reorder level ${s.reorderLevel}.`,
+            id: `stock-${s.id}-out`,
+            kind: 'out-of-stock',
+            title: `${s.name} is out of stock`,
+            description: `0 ${s.unit} on hand. Record a Stock In when it is restocked.`,
             createdAt: since(s.id, s.updatedAt),
-            href: `/office-supplies?status=${out ? 'Out of Stock' : 'Low Stock'}`,
+            href: '/office-supplies?status=Out of Stock',
           })
         }
       }

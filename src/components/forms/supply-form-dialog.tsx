@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Spinner } from '@/components/ui/spinner'
 import { FormField } from '@/components/common/form-field'
 import { FormSelect } from './form-select'
-import { useAppMutation, useLookups, useSettings, useSupplies } from '@/hooks/use-data'
+import { useAppMutation, useLookups, useSupplies } from '@/hooks/use-data'
 import { services } from '@/services'
 import { UNITS } from '@/lib/constants'
 import { fieldA11y } from '@/lib/form'
@@ -50,7 +50,6 @@ function nextCode(list: Supply[]) {
 
 function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void }) {
   const supplies = useSupplies()
-  const settings = useSettings()
   const { categories, suppliers } = useLookups()
   const schema = useMemo(() => supplySchema(takenBy(supplies.data, supply?.id, (s) => s.code)), [supplies.data, supply?.id])
 
@@ -72,7 +71,8 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
           categoryId: '',
           unit: '',
           quantity: 0,
-          reorderLevel: settings.data?.defaultReorderLevel ?? 5,
+          // status follows the quantity only; kept at 0 for older records
+          reorderLevel: 0,
           supplierId: '',
           location: '',
         },
@@ -194,9 +194,6 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
           }
         >
           <Input type="number" min={0} step={1} inputMode="numeric" {...register('quantity', { valueAsNumber: true })} {...fieldA11y('quantity', errors.quantity)} />
-        </FormField>
-        <FormField label="Reorder level" htmlFor="reorderLevel" required error={errors.reorderLevel?.message} hint="Flag as low stock at or below this">
-          <Input type="number" min={0} step={1} inputMode="numeric" {...register('reorderLevel', { valueAsNumber: true })} {...fieldA11y('reorderLevel', errors.reorderLevel)} />
         </FormField>
         <FormField label="Preferred supplier" htmlFor="supplierId">
           <FormSelect
